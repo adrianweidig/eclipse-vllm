@@ -106,6 +106,15 @@ fn quit(app: AppHandle) {
 
 fn main() {
     tauri::Builder::default()
+        .on_window_event(|window, event| {
+            // A tray icon can outlive a closed webview. Release the instance
+            // lock as well when the OS closes the only desktop window.
+            if window.label() == "main"
+                && matches!(event, tauri::WindowEvent::CloseRequested { .. })
+            {
+                window.app_handle().exit(0);
+            }
+        })
         .setup(|app| {
             let root = app.path().app_config_dir()?;
             std::fs::create_dir_all(&root)?;

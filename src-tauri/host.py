@@ -76,7 +76,7 @@ def hub():
 def inventory():
     root = hub()
     models = []
-    if not root.is_dir():
+    if not root.is_dir() or root.resolve() != root:
         return models
     for folder in root.glob("models--*"):
         if folder.is_symlink():

@@ -1012,6 +1012,13 @@ root.addEventListener('submit', (ev) => {
 })
 root.addEventListener('input', (ev) => {
   if (ev.target.name === 'target') foundServices = []
+  if (ev.target.name === 'url') {
+    // Never carry an unsubmitted bearer token over to a different origin.
+    const token = ev.target.form?.elements.namedItem('token')
+    if (token) token.value = ''
+    draftKey = undefined
+    keyOrigin = ''
+  }
 })
 root.addEventListener('change', (ev) => {
   const f = ev.target

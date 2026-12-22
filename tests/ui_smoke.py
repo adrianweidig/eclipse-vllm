@@ -111,6 +111,9 @@ def smoke(lang, browser, shots):
     act("add")
     page.locator("[data-value=endpoint]").click()
     act("continue")
+    page.fill("[name=token]", "example-before-url-edit")
+    page.fill("[name=url]", "https://inference.example.org")
+    assert page.input_value("[name=token]") == ""
     page.fill("[name=token]", "example-memory-only")
     act("save")
     page.wait_for_selector(".good")
