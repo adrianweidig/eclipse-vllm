@@ -1,0 +1,15 @@
+/node_modules/
+/src-tauri/target/
+/src-tauri/gen/
+/dist/
+.env*
+*.key
+*.pem
+*.pfx
+*.p12
+.DS_Store
+.vscode/
+.idea/
+__pycache__/
+*.pyc
+/test-results/

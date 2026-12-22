@@ -1,0 +1,148 @@
+"""Offline desktop UI smoke test. All IPC calls are synthetic fixtures.
+
+Run with Playwright for Python. Pass --screenshots to refresh README captures.
+No access to a real GPU, model, credential, SSH host or account is required.
+"""
+
+import argparse
+import mimetypes
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+UI = ROOT / "ui"
+MOCK = r"""
+window.calls = [];
+window.fake = {lib:null, screen:'demo', active:false};
+window.__TAURI__ = { window:{getCurrentWindow:()=>({minimize:()=>{},startDragging:()=>{}})},core:{
+  async invoke(k,args) {
+    window.calls.push(k);
+    if(k==='read_library')return {os:'windows',arch:'arm64',version:'0.1.0',library:fake.lib};
+    if(k==='screens') return {list:[{key:'demo',width:3840,height:2160,scale:150}],monitor:'demo',position:.5};
+    if(k==='layout') {window.lastSize=args;return}
+    if(k==='save_library'){fake.lib=structuredClone(args.library);return}
+    if(k==='targets')return {distros:['Ubuntu-24.04'],aliases:['spark-lab']};
+    if(k==='setup_brief')return 'Example setup plan for a test host';
+    if(k==='assistant_status')return {installed:true,signedIn:true};
+    if(k==='assistant_open')return;
+    if(k==='operate') {
+      if(args.action==='list')return {services:[{name:'vllm.service',phase:'exited'}]};
+      if(args.action==='stop'){fake.active=false;return {}}
+      if(args.action==='start'){fake.active=true;return {}}
+      if(args.profile.controller)return {state:fake.active?'ready':'offline',container:fake.active?'running':'exited',models:fake.active?['org/test']:[]};
+      if(args.profile.kind==='endpoint')return {state:'ready',models:['<img src=x onerror=alert(1)>'],version:'0.35.0'};
+      return fake.active?
+        {container:'running',state:'ready',version:'0.35.0',gpu:72,active:3,waiting:1,cache:.46,arch:'aarch64',
+         models:['Qwen/Qwen3-4B'],cached:['Qwen/Qwen3-4B','Qwen/Qwen3-0.6B','mistralai/Mistral-7B-Instruct-v0.3']}:
+        {container:'absent',state:'offline',docker:true,models:[],cached:['Qwen/Qwen3-4B']};
+    }
+    throw Error(k)
+  }
+}}
+"""
+
+
+def serve(route):
+    name = route.request.url.split("/")[-1] or "index.html"
+    path = UI / name
+    if (
+        not route.request.url.startswith("https://eclipse.test/")
+        or path.parent != UI
+        or not path.is_file()
+    ):
+        route.abort()
+        return
+    content_type = "text/javascript" if name.endswith(".mjs") else mimetypes.guess_type(name)[0]
+    route.fulfill(path=path, content_type=content_type)
+
+
+def smoke(lang, browser, shots):
+    page = browser.new_page(viewport={"width": 950, "height": 738}, locale=lang)
+    page.set_default_timeout(3500)
+    page.route("**/*", serve)
+    page.add_init_script(MOCK)
+    errors = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    page.on("console", lambda m: print(m.text[:160]) if m.type == "error" else None)
+
+    def act(key):
+        page.locator(f'button[data-act="{key}"]:visible').first.click()
+
+    def snap(key):
+        if shots:
+            (ROOT / "assets").mkdir(exist_ok=True)
+            page.mouse.move(1, 1)
+            page.screenshot(path=ROOT / "assets" / (key + ".png"), animations="disabled")
+
+    page.goto("https://eclipse.test/")
+    page.wait_for_selector(".welcome")
+    snap("setup")
+    page.locator("[data-value=ssh]").click()
+    act("continue")
+    act("detect")
+    assert page.locator("input[name=target]").input_value() == "spark-lab"
+    act("assistant")
+    act("claude")
+    act("checkCli")
+    page.wait_for_selector("[data-act=setup]:enabled")
+    act("setup")
+    page.locator("dialog button[value=cancel]").click()
+    assert "assistant_open" not in page.evaluate("calls")
+    act("runtime")
+    page.fill("[name=model]", "Qwen/Qwen3-4B")
+    act("save")
+    act("start")
+    page.locator("dialog button[value=yes]").click()
+    page.wait_for_selector(".good")
+    snap("dashboard")
+    assert page.locator(".model").count() == 3
+    act("bar")
+    width = page.evaluate("lastSize.width")
+    page.set_viewport_size({"width": width, "height": 64})
+    page.wait_for_selector(".strip")
+    assert page.locator(".strip").evaluate("el=>el.scrollWidth<=el.clientWidth")
+    snap("bar")
+    page.set_viewport_size({"width": 950, "height": 738})
+    act("overview")
+    act("stop")
+    page.locator("dialog button[value=yes]").click()
+    page.wait_for_selector("[data-act=start]")
+    act("add")
+    page.locator("[data-value=endpoint]").click()
+    act("continue")
+    page.fill("[name=token]", "example-memory-only")
+    act("save")
+    page.wait_for_selector(".good")
+    assert "example-memory-only" not in page.evaluate("JSON.stringify(fake.lib)")
+    assert page.locator(".model img").count() == 0
+    assert page.locator("[data-act=stop], [data-act=start]").count() == 0
+    act("connection")
+    page.select_option("[name=controller]", "ssh")
+    page.select_option("[name=serviceType]", "user")
+    page.fill("[name=target]", "spark-lab")
+    act("findServices")
+    act("pickService")
+    act("save")
+    act("start")
+    page.locator("dialog button[value=yes]").click()
+    act("restart")
+    page.locator("dialog button[value=cancel]").click()
+    act("services")
+    act("scanFleet")
+    assert page.locator(".serviceRow").count() == 2
+    snap("services")
+    assert not errors, errors
+    page.close()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--screenshots", action="store_true")
+    args = parser.parse_args()
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        for locale in ("en-US", "de-DE"):
+            smoke(locale, browser, args.screenshots and locale == "en-US")
+            print(locale, "UI OK")
+        browser.close()

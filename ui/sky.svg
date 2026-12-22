@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="280" viewBox="0 0 560 280" fill="none">
+ <defs>
+  <radialGradient id="glow"><stop stop-color="#f9aa82" stop-opacity=".85"/><stop offset=".35" stop-color="#ff8568" stop-opacity=".42"/><stop offset=".78" stop-color="#663861" stop-opacity=".16"/><stop offset="1" stop-color="#171d3a" stop-opacity="0"/></radialGradient>
+  <linearGradient id="hot" x2=".95" y2=".6"><stop stop-color="#fffddd"/><stop offset=".31" stop-color="#ffba72"/><stop offset=".65" stop-color="#f87354"/><stop offset="1" stop-color="#e65782"/></linearGradient>
+  <linearGradient id="night" x2=".45" y2="1"><stop stop-color="#202842"/><stop offset=".55" stop-color="#10152e"/><stop offset="1" stop-color="#0a1122"/></linearGradient>
+  <linearGradient id="ray"><stop stop-color="#a991ff" stop-opacity="0"/><stop offset=".49" stop-color="#ffdeb4"/><stop offset=".65" stop-color="#c5caff"/><stop offset="1" stop-color="#768aff" stop-opacity="0"/></linearGradient>
+  <filter id="shine"><feGaussianBlur stdDeviation="3"/></filter>
+  <path id="star" d="M0-15 2-2 15 0 2 2 0 15-2 2-15 0-2-2Z"/>
+ </defs>
+ <circle cx="334" cy="143" r="205" fill="url(#glow)"/>
+ <g stroke-width=".8" transform="rotate(-23 344 136)">
+  <ellipse cx="344" cy="137" rx="222" ry="78" stroke="#92afff" opacity=".22"/>
+  <ellipse cx="344" cy="137" rx="259" ry="102" stroke="#92afff" opacity=".14"/>
+  <ellipse cx="344" cy="137" rx="180" ry="26" stroke="#ffb982" opacity=".45"/>
+  <circle cx="124" cy="127" r="3" fill="#9dbaff"/>
+ </g>
+ <circle cx="343" cy="138" r="86" fill="url(#hot)" filter="url(#shine)"/>
+ <circle cx="343" cy="138" r="86" fill="url(#hot)"/>
+ <circle cx="352" cy="132" r="82" fill="url(#night)" stroke="#afc7ff" stroke-width="1.25"/>
+ <circle cx="360" cy="118" r="80" fill="url(#night)" opacity=".3"/>
+ <path d="M112 234Q354 180 527 55Q366 182 112 234" fill="url(#ray)"/>
+ <path d="M141 225Q367 176 523 58" stroke="url(#ray)" stroke-width="1.5"/>
+ <g fill="#e1eaff"><use href="#star" transform="translate(406 71) scale(1.3)" filter="url(#shine)"/><use href="#star" transform="translate(406 71) scale(1.45)"/><use href="#star" transform="translate(219 87) scale(.43)"/><use href="#star" transform="translate(475 172) scale(.45)"/><use href="#star" transform="translate(249 217) scale(.38)"/></g>
+ <g fill="#b2c7ee"><circle cx="182" cy="151" r="1.2"/><circle cx="268" cy="60" r="1.4"/><circle cx="426" cy="200" r="1.6"/><circle cx="502" cy="123" r="1"/><circle cx="470" cy="57" r="1.3"/><circle cx="394" cy="227" r="1.2"/><circle cx="214" cy="46" r=".8"/><circle cx="134" cy="88" r=".9"/><circle cx="189" cy="234" r=".8"/><circle cx="529" cy="191" r=".9"/></g>
+</svg>

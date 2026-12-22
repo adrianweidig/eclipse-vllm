@@ -1,0 +1,31 @@
+const paths = {
+  dash: 'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z',
+  server: 'M4 4h16v6H4z M4 14h16v6H4z M7 7h1 M7 17h1',
+  tune: 'M3 7h4m4 0h10M3 17h10m4 0h4 M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+  cube: 'M12 2 3 7v10l9 5 9-5V7z M3 7l9 5 9-5 M12 12v10 M7.5 4.5l9 5',
+  spark: 'M11 3c0 6 3 9 9 9-6 0-9 3-9 9 0-6-3-9-9-9 6 0 9-3 9-9z M19 2v5m-2.5-2.5h5',
+  desktop: 'M3 4h18v13H3z M9 21h6m-3-4v4',
+  terminal: 'M3 4h18v16H3z M7 9l3 3-3 3m6 0h4',
+  globe: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M3 12h18 M12 3c5 4 5 14 0 18-5-4-5-14 0-18',
+  bar: 'M3 5h18v14H3z M3 10h18 M6 7.5h2',
+  right: 'M5 12h14m-5-5 5 5-5 5',
+  back: 'M19 12H5m5 5-5-5 5-5',
+  next: 'm9 6 6 6-6 6',
+  play: 'M7 4l13 8-13 8z',
+  stop: 'M5 5h14v14H5z',
+  refresh: 'M20 6v5h-5 M4 18v-5h5 M19 10a7.5 7.5 0 0 0-14-2 M5 14a7.5 7.5 0 0 0 14 2',
+  close: 'm6 6 12 12M6 18 18 6',
+  minus: 'M5 12h14',
+  plus: 'M5 12h14 M12 5v14',
+  check: 'm4 12 5 5L20 6',
+  copy: 'M9 9h11v12H9z M5 15H3V3h11v2',
+  power: 'M12 3v9 M6.5 6.5a8 8 0 1 0 11 0',
+  key: 'M13.5 11.5a5 5 0 1 0-1-1L3 20h5v-3h3v-3z',
+  chip: 'M5 5h14v14H5z M9 9h6v6H9z M9 2v3m6-3v3m-6 14v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',
+  info: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v5m0-9v.4',
+  hide: 'M4 16v4h16v-4 M12 3v12m-5-5 5 5 5-5',
+  lock: 'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3',
+}
+export function icon(name, size = 18) {
+  return `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`
+}

@@ -1,0 +1,1105 @@
+import {
+  blankLibrary,
+  blankProfile,
+  localKind,
+  upsert,
+  escape as e,
+  canControl,
+  barWidth,
+  promptTarget,
+  asPercent,
+  defaultImage,
+  versionTag,
+} from './state.mjs'
+import { icon as i } from './icons.mjs'
+
+const $ = (sel) => document.querySelector(sel)
+const root = $('#app'),
+  dialog = $('#dialog')
+const { invoke } = window.__TAURI__.core
+const win = window.__TAURI__.window.getCurrentWindow()
+let lib = blankLibrary(navigator.language),
+  env = {},
+  view = 'welcome',
+  draft,
+  assistant = 'codex',
+  report = null
+let info = { list: [] },
+  detected = { aliases: [], distros: [] },
+  login = null,
+  checking = false,
+  busy = '',
+  broken = false
+let noticeTimer,
+  request = 0,
+  startKind,
+  lastTopology = '',
+  dragging = false
+const sessionKeys = new Map()
+const t = (en, de) => (lib.language === 'de' ? de : en)
+const active = () => lib.profiles.find((p) => p.id === lib.active)
+const current = () => draft || active()
+const text = (name) =>
+  ({
+    services: t('Services', 'Dienste'),
+    overview: t('Overview', 'Übersicht'),
+    connection: t('Connection', 'Verbindung'),
+    runtime: t('Model & memory', 'Modell & Speicher'),
+    assistant: t('Setup assistant', 'Setup-Assistent'),
+    appearance: t('Control bar', 'Modellleiste'),
+  })[name]
+const statusName = () =>
+  report?.container === 'running' && report?.state !== 'ready'
+    ? t('Service on', 'Dienst an')
+    : {
+        ready: t('Online', 'Bereit'),
+        offline: t('Offline', 'Offline'),
+        auth: t('Key required', 'Schlüssel fehlt'),
+        unsupported: t('Unknown server', 'Unbekannter Server'),
+      }[report?.state] ||
+      (report?.container === 'running'
+        ? t('Loading', 'Lädt')
+        : checking
+          ? t('Checking', 'Prüfe')
+          : t('Idle', 'Inaktiv'))
+const names = { wsl: 'WSL 2', linux: 'Linux', ssh: 'SSH', endpoint: 'API' }
+const mark = '<img class="mark" src="eclipse.png" alt="">'
+const button = (id, label, ico = '', style = '', extra = '') =>
+  `<button type="button" class="${style}" data-act="${id}" ${extra}>${ico ? i(ico) : ''}${e(label)}</button>`
+const mini = (id, title, ico, style = '') =>
+  button(id, '', ico, 'mini ' + style, `aria-label="${e(title)}" title="${e(title)}"`)
+const option = (key, label, selected) =>
+  `<option value="${e(key)}" ${selected === key ? 'selected' : ''}>${e(label)}</option>`
+function say(msg, error = false) {
+  const box = $('#notice')
+  box.className = error ? 'error' : ''
+  box.textContent = msg
+  box.hidden = false
+  clearTimeout(noticeTimer)
+  noticeTimer = setTimeout(
+    () => {
+      box.hidden = true
+    },
+    error ? 9000 : 3500,
+  )
+}
+function explain(code) {
+  const messages = {
+    service: t(
+      'Choose a supported vLLM container or systemd unit on this host.',
+      'Unterstützten vLLM-Container oder systemd-Dienst auf diesem Host wählen.',
+    ),
+    permission: t(
+      'Your host account cannot control this service. Check local permissions.',
+      'Das Hostkonto darf diesen Dienst nicht steuern. Lokale Berechtigungen prüfen.',
+    ),
+    busy: t('Service state changed. Check again.', 'Dienstzustand geändert. Erneut prüfen.'),
+    network: t(
+      'No connection. Check the URL, certificate and server.',
+      'Keine Verbindung. URL, Zertifikat und Server prüfen.',
+    ),
+    unsupported: t(
+      'Expected vLLM with /version, /v1/models and a vLLM signature.',
+      'vLLM mit /version, /v1/models und vLLM-Kennung erwartet.',
+    ),
+    auth: t(
+      'A session key is required. Add it under Connection.',
+      'Sitzungsschlüssel unter Verbindung ergänzen.',
+    ),
+    read_only: t('External endpoint · monitoring only', 'Externer Endpunkt · nur Überwachung'),
+    docker: t(
+      'Docker is unavailable. Check GPU support and Docker access with the setup assistant.',
+      'Docker ist nicht erreichbar. GPU und Docker-Zugriff mit dem Assistenten prüfen.',
+    ),
+    not_owned: t('Eclipse can only stop its own container.', 'Eclipse kann nur eigene Container stoppen.'),
+    running: t(
+      'Already running. Stop before changing models.',
+      'Bereits aktiv. Vor dem Modellwechsel stoppen.',
+    ),
+    start: t(
+      'Start failed. Check Docker, the port, model access, image and available GPU memory.',
+      'Start fehlgeschlagen. Docker, Port, Modellzugriff, Image und GPU-Speicher prüfen.',
+    ),
+    stop: t(
+      'Stop failed. Verify the container on the host.',
+      'Stopp fehlgeschlagen. Container auf dem Ziel prüfen.',
+    ),
+    ssh: t(
+      'Check the host alias, known host key, SSH agent and Python 3 on the server.',
+      'Host-Alias, bekannten Hostschlüssel, SSH-Agent und Python 3 auf dem Server prüfen.',
+    ),
+    wsl: t(
+      'Check the selected WSL 2 distribution and /usr/bin/python3.',
+      'WSL-2-Distribution und /usr/bin/python3 prüfen.',
+    ),
+    model: t('Enter a Hugging Face model ID first.', 'Zuerst eine Hugging-Face-Modell-ID eingeben.'),
+    timeout: t(
+      'Timed out. Check the host before retrying.',
+      'Zeitlimit erreicht. Ziel vor dem nächsten Versuch prüfen.',
+    ),
+    protocol: t('Unexpected server response.', 'Unerwartete Antwort des Servers.'),
+    cli_missing: t(
+      'Install the official CLI, then check again.',
+      'Offizielle CLI installieren und erneut prüfen.',
+    ),
+    terminal: t(
+      'No supported terminal found. Copy the brief instead.',
+      'Kein unterstütztes Terminal gefunden. Auftrag kopieren.',
+    ),
+    invalid: t('Please check your settings.', 'Einstellungen prüfen.'),
+    cache: t(
+      'The Hugging Face hub path must be a regular local directory.',
+      'Der Hugging-Face-Cache muss ein regulärer lokaler Ordner sein.',
+    ),
+    missing: t(
+      'Required program missing. Check the installation.',
+      'Ein benötigtes Programm fehlt. Installation prüfen.',
+    ),
+  }
+  return messages[code] || String(code).slice(0, 200)
+}
+function choose(title, body, ok, danger = false) {
+  dialog.innerHTML = `<h2>${e(title)}</h2><p>${e(body)}</p><form method="dialog" class="actions">
+    <button value="cancel" autofocus>${t('Cancel', 'Abbrechen')}</button><button class="${danger ? 'danger' : 'primary'}" value="yes">${e(ok)}</button></form>`
+  dialog.returnValue = 'cancel'
+  dialog.showModal()
+  return new Promise((resolve) => (dialog.onclose = () => resolve(dialog.returnValue === 'yes')))
+}
+function heading() {
+  return `<header data-tauri-drag-region><div class="brand" data-tauri-drag-region>${mark}<strong>Eclipse</strong><span>vLLM</span></div>
+    <div class="grow" data-tauri-drag-region></div>
+    ${button('language', lib.language === 'de' ? 'EN' : 'DE', 'globe', 'flat language')}
+    ${active() ? button('bar', t('Compact bar', 'Kompakte Leiste'), 'bar', 'flat') : ''}
+    <span class="divider"></span>${mini('minimize', t('Minimize', 'Minimieren'), 'minus')}${mini('quit', t('Quit Eclipse', 'Eclipse beenden'), 'close', 'close')}</header>`
+}
+function welcome() {
+  const local = localKind(env.os)
+  const choices = [
+    [
+      local || 'unsupported',
+      'desktop',
+      local === 'wsl'
+        ? 'Windows + WSL 2'
+        : local === 'linux'
+          ? 'Linux + Docker'
+          : t('Local on Mac', 'Lokal am Mac'),
+      local
+        ? t('Manage a local NVIDIA GPU host with Docker.', 'Lokalen NVIDIA-Rechner mit Docker steuern.')
+        : t(
+            'Use SSH or an existing vLLM endpoint on this Mac.',
+            'Am Mac per SSH oder über eine vLLM-API verbinden.',
+          ),
+    ],
+    [
+      'ssh',
+      'server',
+      t('Remote via SSH', 'Server über SSH'),
+      t('Manage DGX Spark or a Linux GPU server.', 'DGX Spark oder Linux-GPU-Server verwalten.'),
+    ],
+    [
+      'endpoint',
+      'globe',
+      t('Existing vLLM API', 'Vorhandene vLLM-API'),
+      t('Link an API to a Docker or systemd service.', 'API mit Docker oder systemd verbinden.'),
+    ],
+  ]
+  return `<section class="welcome">
+    <div class="hero"><span class="eyebrow">${t('GET STARTED', 'EINRICHTUNG')} &nbsp; / &nbsp; ECLIPSE ${e(env.version)}</span>
+      <h1>${t('Where does your<br>vLLM server run?', 'Wo läuft dein<br>vLLM-Server?')}</h1>
+      <p>${t('Choose a connection for your first profile.<br>You can change it or add more later.', 'Wähle die Verbindung für dein erstes Profil.<br>Weitere Ziele kannst du später hinzufügen.')}</p>
+    </div>
+    <div class="choices">${choices
+      .map(
+        ([
+          kind,
+          ico,
+          title,
+          desc,
+        ]) => `<button class="choice ${kind === startKind ? 'selected' : ''}" data-act="pick" data-value="${kind}" ${kind === 'unsupported' ? 'disabled' : ''}>
+      <div class="spread"><span class="badgeIcon">${i(ico, 23)}</span><span class="radio">${kind === startKind ? i('check', 14) : ''}</span></div>
+      <strong>${title}</strong><span>${desc}</span></button>`,
+      )
+      .join('')}</div>
+    <footer><span class="muted small">${i('spark')} ${t('Optional setup with Codex or Claude Code', 'Optional mit Codex oder Claude Code einrichten')}</span>
+    <div class="actions">${active() ? button('overview', t('Cancel', 'Abbrechen'), '', 'flat') : ''}${button('continue', t('Continue', 'Weiter'), 'right', 'primary reverse')}</div></footer>
+  </section>`
+}
+function dot() {
+  return `<span class="pill ${report?.state === 'ready' ? 'good' : ''}"><b></b>${e(statusName())}</span>`
+}
+function sidebar() {
+  const p = current()
+  const fresh = !lib.profiles.some((x) => x.id === p?.id)
+  const nav = [
+    ['overview', 'dash'],
+    ['services', 'power'],
+    ['connection', 'server'],
+    ['runtime', 'cube'],
+    ['assistant', 'spark'],
+    ['appearance', 'tune'],
+  ]
+  return `<aside>
+    <span class="caption">${t('PROFILE', 'PROFIL')}</span>
+    <div class="picker"><select id="active" aria-label="Profile" ${fresh ? 'disabled' : ''}>${fresh ? option('', t('New profile', 'Neues Profil'), '') : lib.profiles.map((x) => option(x.id, x.name, p.id)).join('')}</select>
+    ${mini('add', t('Add profile', 'Profil hinzufügen'), 'plus')}</div>
+    <nav>${nav
+      .filter(
+        ([name]) =>
+          !(p.kind === 'endpoint' && (name === 'runtime' || (name === 'assistant' && !p.controller))),
+      )
+      .map(([name, ico]) =>
+        button(
+          name,
+          text(name),
+          ico,
+          view === name ? 'active' : 'flat',
+          fresh && ['overview', 'appearance', 'services'].includes(name) ? 'disabled' : '',
+        ),
+      )
+      .join('')}</nav>
+    <div class="grow"></div>
+    <div class="sidefoot"><span>${t('Desktop client', 'Desktop-Client')}</span><strong>${e(env.os)} · ${e(env.arch)}</strong>
+    <span>Eclipse v${e(env.version)} &nbsp; · &nbsp; MIT</span></div>
+  </aside>`
+}
+function metric(name, val, kind) {
+  return `<div class="metric ${kind}"><span>${e(name)}</span><strong>${e(val ?? '—')}</strong></div>`
+}
+function control(p) {
+  const action = canControl(p, report)
+  if (busy) return button('', t('Working…', 'In Arbeit…'), 'refresh', '', 'disabled')
+  if (action)
+    return button(
+      action,
+      action === 'start'
+        ? p.controller
+          ? t('Start service', 'Dienst starten')
+          : t('Start model', 'Modell starten')
+        : t('Stop', 'Stoppen'),
+      action === 'start' ? 'play' : 'stop',
+      action === 'start' ? 'primary' : 'danger',
+    )
+  if (p.kind === 'endpoint')
+    return button('connection', t('Link service', 'Dienst verbinden'), 'power', 'small')
+  return button('runtime', t('Model settings', 'Modelloptionen'), 'cube', '')
+}
+function overview() {
+  const p = active(),
+    r = report || {},
+    ready = r.state === 'ready',
+    own = ['running', 'paused', 'restarting'].includes(r.container)
+  const actual = r.models?.[0]
+  const detail = actual || p.model || t('No model detected', 'Kein Modell erkannt')
+  const status = busy
+    ? t(
+        'Waiting for Docker. The first download can take several minutes.',
+        'Warte auf Docker. Der erste Download kann einige Minuten dauern.',
+      )
+    : r.serviceError
+      ? explain(r.serviceError)
+      : r.apiError && r.apiError !== 'network'
+        ? explain(r.apiError)
+        : r.error
+          ? explain(r.error)
+          : r.state === 'auth' || r.state === 'unsupported'
+            ? explain(r.state)
+            : r.container === 'foreign'
+              ? explain('not_owned')
+              : r.container === 'exited'
+                ? t(
+                    'Container exited. Check the Docker logs on the host.',
+                    'Container beendet. Docker-Protokoll auf dem Ziel prüfen.',
+                  )
+                : own && !ready
+                  ? t('Container is running. Waiting for vLLM.', 'Container läuft. Warte auf vLLM.')
+                  : r.docker === false && !ready
+                    ? explain('docker')
+                    : ready && !own && !p.controller
+                      ? explain('read_only')
+                      : p.controller
+                        ? p.service + ' · ' + (r.container || '—')
+                        : p.kind !== 'endpoint' && !ready && !p.model
+                          ? t(
+                              'Select a cached model or enter a model ID.',
+                              'Modell aus dem Cache wählen oder Modell-ID eintragen.',
+                            )
+                          : ''
+  const discovered = [
+    ...new Set([...(r.models || []), ...(r.cached || [])].filter((x) => typeof x === 'string')),
+  ]
+  return `<div class="spread"><div><div class="caption">${e(names[p.kind])} &nbsp; / &nbsp; ${e(promptTarget(p))}</div><h2>${e(p.name)}</h2></div>
+      <div class="actions">${mini('discover', t('Refresh inventory', 'Modelle neu erkennen'), 'refresh', checking ? 'spin' : '')}${own && !busy ? mini('restart', t('Restart', 'Neustart'), 'power') : ''}${control(p)}</div></div>
+    <div class="statusHero">
+      <div>${dot()}<h3 title="${e(detail)}">${e(detail)}</h3>
+      <div class="detail">${e([r.version ? 'vLLM ' + r.version : names[p.kind], r.arch, p.kind !== 'endpoint' ? 'Port ' + p.port : null].filter(Boolean).join('   ·   '))}</div></div>
+    </div>
+    <div class="metrics">${metric(t('Running', 'Aktiv'), r.active, 'blue')}${metric(t('Queued', 'Wartend'), r.waiting, 'gold')}${metric('KV cache', asPercent(r.cache * 100), 'blue')}${metric('GPU', asPercent(r.gpu), 'gold')}</div>
+    ${status ? `<div class="note">${i('info')}<span>${e(status)}</span></div>` : ''}
+    <div class="spread sectiontitle"><h4>${t('Models', 'Modelle')} <span>${discovered.length}</span></h4>
+    ${p.kind === 'ssh' ? button('tunnel', t('Copy SSH tunnel', 'SSH-Tunnel kopieren'), 'copy', 'flat small') : ''}</div>
+    <div class="inventory">${
+      discovered
+        .map(
+          (id, n) =>
+            `<button data-act="selectModel" data-value="${n}" class="model" ${p.kind === 'endpoint' ? 'disabled' : ''}>${i('cube')}<strong>${e(id)}</strong><small>${r.models?.includes(id) ? t('Serving', 'Geladen') : 'Cache'}</small>${p.kind !== 'endpoint' ? i('next') : ''}</button>`,
+        )
+        .join('') ||
+      `<div class="empty">${checking ? t('Discovering…', 'Suche läuft…') : t('No models reported. Refresh after the server is ready.', 'Keine Modelle gemeldet. Nach dem Start erneut prüfen.')}</div>`
+    }</div>`
+}
+function field(key, label, val, props = '', hint = '') {
+  return `<label><span>${e(label)}</span><input name="${key}" value="${e(val)}" ${props}>${hint ? `<small>${e(hint)}</small>` : ''}</label>`
+}
+const select = (key, label, value, options) =>
+  `<label><span>${e(label)}</span><select name="${key}">${options.map(([k, t]) => option(k, t, value)).join('')}</select></label>`
+const subtitle = (title, desc) => `<h2>${e(title)}</h2><p class="subtitle">${e(desc)}</p>`
+const notice = (message, ico = 'info') => `<div class="note">${i(ico)}<span>${e(message)}</span></div>`
+const datalist = (key, values) =>
+  `<datalist id="${key}">${values.map((a) => `<option value="${e(a)}"></option>`).join('')}</datalist>`
+function formFooter(p) {
+  const fresh = !lib.profiles.some((x) => x.id === p.id)
+  return `<footer>
+  ${fresh ? button('back', t('Back', 'Zurück'), 'back', 'flat') : button('delete', t('Remove profile', 'Profil entfernen'), '', 'flat delete')}
+  <div class="actions">${fresh && (p.kind !== 'endpoint' || p.controller) && view === 'connection' ? button('assistant', t('Use assistant', 'Mit Assistent'), 'spark') : ''}
+  ${button('save', t('Save & check', 'Speichern & prüfen'), 'check', 'primary')}</div></footer>`
+}
+let foundServices = [],
+  serviceReports = new Map(),
+  readingFleet = false
+function linkService(p) {
+  const local = localKind(env.os)
+  const controls = [['', t('API only', 'Nur API')], ['ssh', 'SSH'], ...(local ? [[local, names[local]]] : [])]
+  const types = [
+    ['docker', 'Docker'],
+    ['system', 'systemd · system'],
+    ['user', 'systemd · user'],
+  ]
+  const control = select('controller', t('Service control', 'Dienststeuerung'), p.controller || '', controls)
+  const scope = select('serviceType', t('Manager', 'Diensttyp'), p.serviceType, types)
+  const target =
+    p.controller === 'linux'
+      ? ''
+      : field(
+          'target',
+          p.controller === 'ssh' ? 'SSH host / alias' : 'WSL',
+          p.target,
+          `list="targets" autocomplete="off" ${p.controller === 'ssh' ? 'required placeholder="spark"' : 'placeholder="Default"'}`,
+        )
+  return `<div class="pair">${control}${p.controller ? scope : ''}</div>${
+    p.controller
+      ? `<div class="pair">${target}${field(
+          'service',
+          t('Existing service', 'Vorhandener Dienst'),
+          p.service,
+          `list="services" autocomplete="off" placeholder="${p.serviceType === 'docker' ? 'vllm-server' : 'vllm.service'}"`,
+        )}</div>
+    ${datalist('targets', p.controller === 'ssh' ? detected.aliases : detected.distros)}
+    ${datalist(
+      'services',
+      foundServices.map((s) => s.name),
+    )}
+    <div class="actions">${p.controller !== 'linux' ? button('detect', t('Find hosts', 'Ziele suchen'), 'desktop', 'small') : ''}
+    ${button('findServices', t('Find vLLM services', 'vLLM-Dienste suchen'), 'refresh', 'small')}</div>
+    ${foundServices.length ? `<div class="inventory">${foundServices.map((s, n) => `<button class="model" type="button" data-act="pickService" data-value="${n}">${i('server')}<strong>${e(s.name)}</strong><small>${e(s.phase)}</small>${i('check')}</button>`).join('')}</div>` : ''}
+    ${notice(t('Start, stop or restart this exact service. Check that the selected host and service match the API. No sudo or container replacement.', 'Start, Stopp und Neustart gelten für genau diesen Dienst. Prüfe, dass Host und Dienst zur API gehören. Kein sudo oder Containerersatz.'))}`
+      : notice(
+          t(
+            'Add a host connection to start, stop and restart a service even when its API is offline.',
+            'Wähle einen Hostzugang, um einen Dienst auch bei ausgeschalteter API zu starten, zu stoppen und neu zu starten.',
+          ),
+          'power',
+        )
+  }`
+}
+function servicesPanel() {
+  return `<div class="spread"><h2>${text('services')}</h2>${button('scanFleet', t('Check all', 'Alle prüfen'), 'refresh', 'small', readingFleet ? 'disabled' : '')}</div>
+    <p class="subtitle">${t('One service per profile. Checking contacts each configured host.', 'Ein Dienst pro Profil. Die Prüfung kontaktiert alle hinterlegten Ziele.')}</p>
+    <div class="inventory">${lib.profiles
+      .map((p, n) => {
+        const state = p.id === lib.active ? report : serviceReports.get(p.id)
+        const action = canControl(p, state)
+        const label = state?.container || state?.state || '—'
+        const host =
+          p.kind === 'endpoint' && p.controller
+            ? `${p.target || p.controller} / ${p.service}`
+            : promptTarget(p)
+        const btn = (act, title, ico) =>
+          button(
+            'fleetAction',
+            '',
+            ico,
+            'mini ' + (act === 'stop' ? 'danger' : ''),
+            `title="${title}" aria-label="${title}" data-index="${n}" data-value="${act}"`,
+          )
+        return `<div class="serviceRow"><button class="flat" data-act="pickProfile" data-value="${n}">${i('server')}<span><strong>${e(p.name)}</strong><small>${e(host)}</small></span></button>
+        <span>${e(label)}</span>${action === 'stop' ? btn('restart', t('Restart', 'Neustart'), 'refresh') : ''}${action ? btn(action, action === 'start' ? 'Start' : t('Stop', 'Stopp'), action === 'start' ? 'play' : 'stop') : btn('overview', t('Open', 'Öffnen'), 'next')}</div>`
+      })
+      .join(
+        '',
+      )}</div><footer>${button('add', t('Add service', 'Dienst hinzufügen'), 'plus', 'primary')}</footer>`
+}
+async function scanFleet() {
+  readingFleet = true
+  serviceReports.clear()
+  render()
+  try {
+    const pending = lib.profiles.slice()
+    const worker = async () => {
+      while (pending.length && view === 'services') {
+        const p = pending.shift(),
+          secret = sessionKeys.get(p.id)
+        const token = secret?.url === p.url ? secret.token : ''
+        let data
+        try {
+          data = await invoke('operate', { profile: p, action: 'probe', token })
+        } catch (error) {
+          data = { state: 'offline', error: String(error) }
+        }
+        if (view !== 'services') return
+        serviceReports.set(p.id, data)
+        if (lib.active === p.id) report = data
+        render()
+      }
+    }
+    await Promise.all([worker(), worker()])
+  } finally {
+    readingFleet = false
+    if (view === 'services') render()
+  }
+}
+
+function connection() {
+  const p = current(),
+    kinds = [
+      [localKind(env.os), env.os === 'windows' ? 'Windows · WSL 2' : 'Linux · Docker'],
+      ['ssh', 'SSH · Linux / DGX Spark'],
+      ['endpoint', 'vLLM API'],
+    ].filter((x) => x[0])
+  return `${subtitle(text('connection'), t('One profile per connection and set of serving limits.', 'Ein Profil pro Verbindung und Modellkonfiguration.'))}
+    <form class="fields" id="settings">
+    <div class="pair">${field('name', t('Profile name', 'Profilname'), p.name, 'required maxlength="64"')}${select('kind', t('Connection type', 'Verbindungstyp'), p.kind, kinds)}</div>
+    ${
+      p.kind === 'endpoint'
+        ? `${field('url', t('vLLM origin', 'vLLM-Adresse'), p.url, 'required type="url" autocomplete="off"', t('HTTPS, or HTTP on localhost. No URL paths other than /v1.', 'HTTPS oder HTTP auf localhost. Pfade außer /v1 sind nicht zulässig.'))}
+    ${field('token', t('Optional API key · this session only', 'Optionaler API-Schlüssel · nur diese Sitzung'), '', 'type="password" maxlength="4096" autocomplete="off" placeholder="••••••••"')}
+    ${linkService(p)}`
+        : `<div class="pair">
+      ${
+        p.kind === 'linux'
+          ? `<label><span>Host</span><input disabled value="127.0.0.1"></label>`
+          : field(
+              'target',
+              p.kind === 'ssh'
+                ? t('Host or SSH config alias', 'Host oder SSH-Alias')
+                : t('WSL distribution', 'WSL-Distribution'),
+              p.target,
+              `list="targets" autocomplete="off" ${p.kind === 'ssh' ? 'required placeholder="spark"' : 'placeholder="Default"'}`,
+            )
+      }
+      ${field('port', t('Host port', 'Host-Port'), p.port, 'type="number" required min="1024" max="65535"')}</div>
+    ${datalist('targets', p.kind === 'ssh' ? detected.aliases : detected.distros)}
+    ${p.kind !== 'linux' ? button('detect', p.kind === 'ssh' ? t('Read local SSH aliases', 'Lokale SSH-Aliase lesen') : t('Find WSL distributions', 'WSL-Distributionen suchen'), 'refresh', 'small') : ''}
+    ${notice(
+      p.kind === 'ssh'
+        ? t(
+            'Use an existing OpenSSH host with a verified host key. Set the user and SSH port in your SSH config. Eclipse sends a one-shot Python helper over SSH.',
+            'Bekannten OpenSSH-Host mit geprüftem Hostschlüssel verwenden. Benutzer und SSH-Port in der SSH-Konfiguration festlegen. Eclipse überträgt für jede Abfrage ein Python-Hilfsprogramm.',
+          )
+        : t(
+            'Requires Python 3 and Docker on Linux with NVIDIA GPU support. WSL may wake up on a status check.',
+            'Erfordert Python 3 und Docker unter Linux mit NVIDIA-GPU-Unterstützung. Eine Prüfung kann WSL aufwecken.',
+          ),
+    )}
+    <div class="spread help"><span>${t('Select a model, context and memory limits', 'Modell, Kontext und Speicher festlegen')}</span>${button('runtime', text('runtime'), 'next', 'flat reverse')}</div>`
+    }
+    </form>${formFooter(p)}`
+}
+function runtime() {
+  const p = current()
+  const numeric = (key, label, min, max) =>
+    field(key, label, p[key], `type="number" required min="${min}" max="${max}"`)
+  return `${subtitle(text('runtime'), t('Limits apply on the next launch. Stop the active model before switching.', 'Änderungen gelten ab dem nächsten Start. Das aktive Modell vor dem Wechsel stoppen.'))}
+    <form id="settings" class="fields">
+    ${field('model', t('Model · Hugging Face ID', 'Modell · Hugging-Face-ID'), p.model, 'list="models" maxlength="193" placeholder="Qwen/Qwen3-0.6B" autocomplete="off"')}
+    ${datalist('models', [...new Set([...(report?.cached || []), 'Qwen/Qwen3-0.6B', 'Qwen/Qwen3-4B', 'mistralai/Mistral-7B-Instruct-v0.3'])])}
+    <div class="pair">${numeric('context', t('Context · tokens', 'Kontext · Tokens'), 512, 4194304)}
+    ${numeric('parallel', t('Parallel sequences', 'Parallele Sequenzen'), 1, 512)}</div>
+    <div class="pair">${numeric('gpu', t('GPU memory budget · %', 'GPU-Speicherbudget · %'), 10, 98)}
+    ${numeric('offload', t('CPU offload · GiB (0 = off)', 'CPU-Offload · GiB (0 = aus)'), 0, 512)}</div>
+    <div class="pair">${select('kv', 'KV cache', p.kv, [
+      ['auto', 'Auto'],
+      ['fp8', 'FP8'],
+      ['fp8_e4m3', 'FP8 E4M3'],
+      ['fp8_e5m2', 'FP8 E5M2'],
+    ])}
+    ${field('image', t('Docker image · tag or digest', 'Docker-Image · Tag oder Digest'), p.image, 'required spellcheck="false" list="images"')}</div>
+    ${datalist('images', [defaultImage, 'vllm/vllm-openai:v0.35.0'])}
+    ${notice((p.image === defaultImage ? versionTag + '  ·  ' : '') + t('Choose weight precision via model ID. CPU offload uses RAM. Only vllm/vllm-openai and nvcr.io/nvidia/vllm are allowed.', 'Gewichtspräzision über die Modell-ID wählen. CPU-Offload nutzt RAM. Erlaubt sind vllm/vllm-openai und nvcr.io/nvidia/vllm.'))}
+    </form>${formFooter(p)}`
+}
+function assistantView() {
+  const cli = assistant === 'claude' ? 'Claude Code' : 'Codex'
+  const state = login
+    ? login.installed
+      ? login.signedIn
+        ? t('CLI signed in', 'CLI angemeldet')
+        : t('Sign-in not confirmed', 'Anmeldung nicht bestätigt')
+      : t('CLI not found', 'CLI nicht gefunden')
+    : t('Not checked', 'Ungeprüft')
+  return `${subtitle(text('assistant'), t('Use your subscription through the official CLI. You approve its actions in your own terminal.', 'Nutze dein Abo über die offizielle CLI. Du bestätigst die Schritte im eigenen Terminal.'))}
+    <div class="tabs">${button('codex', 'Codex', 'terminal', assistant === 'codex' ? 'active' : '')}${button('claude', 'Claude Code', 'terminal', assistant === 'claude' ? 'active' : '')}</div>
+    <div class="spread account"><strong>${e(state)}</strong><div class="actions">${button('checkCli', t('Check CLI', 'CLI prüfen'), 'refresh', 'small')}${button('login', t('Sign in', 'Anmelden'), 'key', 'small')}</div></div>
+    ${login && !login.installed ? notice(t('Install the official CLI and reopen Eclipse. ', 'Offizielle CLI installieren und Eclipse neu öffnen. ') + (assistant === 'codex' ? 'developers.openai.com/codex/cli' : 'code.claude.com/docs/en/setup')) : ''}
+    <div class="spread sectiontitle"><h4>${t('Review the setup brief', 'Einrichtungsauftrag prüfen')}</h4>${button('copyBrief', t('Copy', 'Kopieren'), 'copy', 'flat small')}</div>
+    <pre id="brief" tabindex="0">…</pre>
+    ${notice(t('This brief includes your target and settings. The CLI may send it to the provider and use plan limits. Eclipse never reads your sign-in tokens.', 'Der Auftrag enthält Ziel und Einstellungen. Die CLI kann ihn an den Anbieter senden und dein Kontingent nutzen. Eclipse liest keine Anmeldetoken.'), 'lock')}
+    <footer>${button('connection', t('Connection', 'Verbindung'), 'back', 'flat')}
+    <div class="actions">${button('save', t('Save & check', 'Speichern & prüfen'), 'check', 'small')}
+    ${button('setup', cli + t(' setup', ' starten'), 'spark', 'primary', login?.signedIn ? '' : 'disabled')}</div></footer>`
+}
+function appearance() {
+  const tick = (id, label, desc) =>
+    `<label class="toggle"><div><strong>${label}</strong><small>${desc}</small></div><input type="checkbox" name="${id}" ${lib[id] ? 'checked' : ''}></label>`
+  return `${subtitle(text('appearance'), t('Drag the Eclipse logo to move the bar. Your preferred screen is remembered.', 'Am Eclipse-Logo ziehen, um die Leiste zu bewegen. Der bevorzugte Bildschirm bleibt gespeichert.'))}
+    <form id="appearance" class="fields">
+    ${select('monitor', t('Screen', 'Bildschirm'), lib.monitor, [['', t('Primary display', 'Hauptbildschirm')], ...info.list.map((m, n) => [m.key, `${n + 1}  ·  ${m.width} × ${m.height}   ·   ${m.scale}%   ·   ${m.key}`])])}
+    ${tick('pinned', t('Always on top', 'Immer im Vordergrund'), t('Keep the compact bar above other windows.', 'Die Leiste über anderen Fenstern anzeigen.'))}
+    ${tick('showLoad', t('Requests', 'Anfragen'), t('Show active and queued requests.', 'Aktive und wartende Anfragen anzeigen.'))}
+    ${tick('showGpu', t('GPU usage', 'GPU-Last'), t('Only available on managed hosts with nvidia-smi.', 'Nur auf verwalteten Hosts mit nvidia-smi verfügbar.'))}
+    </form><footer>${button('center', t('Center', 'Zentrieren'), 'desktop', 'flat')}${button('bar', t('Show control bar', 'Leiste anzeigen'), 'bar', 'primary')}</footer>`
+}
+function compact() {
+  const p = active(),
+    r = report || {},
+    action = canControl(p, r)
+  const model = r.models?.[0] || p.model || p.name
+  return `<div class="strip">
+    <div class="grip" data-drag title="${t('Drag to move', 'Zum Verschieben ziehen')}">${mark}<div><strong>Eclipse</strong>${dot()}</div></div>
+    <button class="focusModel" data-act="overview"><strong>${e(model)}</strong><small>${e(names[p.kind])} · ${e(p.name)}</small></button>
+    ${lib.profiles.length > 1 ? mini('cycle', t('Next profile', 'Nächstes Profil'), 'next') : ''}
+    ${lib.showLoad ? metric(t('Run / wait', 'Aktiv / wartet'), (r.active ?? '—') + ' / ' + (r.waiting ?? '—'), 'blue') : ''}
+    ${lib.showGpu ? metric('GPU', asPercent(r.gpu), 'gold') : ''}
+    ${mini(busy ? 'overview' : action || 'discover', action === 'stop' ? t('Stop', 'Stopp') : action === 'start' ? t('Start', 'Start') : t('Refresh', 'Prüfen'), busy ? 'refresh' : action === 'stop' ? 'stop' : action === 'start' ? 'play' : 'refresh', action === 'stop' ? 'danger' : action ? 'primary' : '')}
+    ${mini('appearance', text('appearance'), 'tune')}${mini('minimize', t('Minimize', 'Minimieren'), 'minus')}</div>`
+}
+let draftKey,
+  keyOrigin = '',
+  agentBrief = ''
+const place = () =>
+  invoke('layout', {
+    bar: view === 'bar',
+    monitor: lib.monitor,
+    position: lib.position,
+    pinned: lib.pinned,
+    width: barWidth(lib),
+  })
+const save = (next) =>
+  invoke('save_library', { library: next }).then(() => {
+    lib = next
+  })
+async function displayInfo() {
+  const data = await invoke('screens')
+  const fingerprint = JSON.stringify(data.list)
+  const changed = lastTopology && lastTopology !== fingerprint
+  lastTopology = fingerprint
+  info = data
+  if (changed && !dragging) {
+    await place()
+    if (view === 'appearance') render()
+  }
+}
+function render() {
+  document.documentElement.lang = lib.language
+  document.body.classList.toggle('compact', view === 'bar')
+  if (view === 'bar') {
+    root.innerHTML = compact()
+    return
+  }
+  const page = {
+    welcome,
+    overview,
+    services: servicesPanel,
+    connection,
+    runtime,
+    assistant: assistantView,
+    appearance,
+  }[view]()
+  root.innerHTML =
+    heading() + (view === 'welcome' ? page : `<div class="shell">${sidebar()}<main>${page}</main></div>`)
+  if (view === 'assistant') {
+    agentBrief = ''
+    invoke('setup_brief', { profile: current() })
+      .then((message) => {
+        if ($('#brief')) {
+          $('#brief').textContent = message
+          agentBrief = message
+        }
+      })
+      .catch((error) => {
+        if ($('#brief')) $('#brief').textContent = explain(error)
+      })
+  }
+}
+function refreshView() {
+  if (['overview', 'bar'].includes(view) && !dialog.open && !dragging) render()
+}
+function collect() {
+  const form = $('#settings')
+  if (!form || !draft) return true
+  if (!form.reportValidity()) return false
+  for (const field of form.elements) {
+    if (!field.name || field.disabled || field.name === 'controller') continue
+    if (field.name === 'token') {
+      if (field.value) {
+        draftKey = field.value.trim()
+        keyOrigin = draft.url
+      }
+      continue
+    }
+    const value = field.type === 'number' ? field.valueAsNumber : field.value.trim()
+    if (field.name === 'url' && draft.url !== value) {
+      draftKey = undefined
+      keyOrigin = ''
+    }
+    draft[field.name] = value
+  }
+  return true
+}
+function resetDraft() {
+  foundServices = []
+  draft = null
+  draftKey = undefined
+  keyOrigin = ''
+  login = null
+  agentBrief = ''
+}
+async function go(next) {
+  const wasBar = view === 'bar'
+  if (next === 'welcome') {
+    startKind = localKind(env.os) || 'ssh'
+    resetDraft()
+  }
+  if (['runtime', 'assistant', 'connection'].includes(next)) {
+    if (!collect()) return
+    if (!draft) draft = { ...active() }
+    if (next === 'assistant' && draft.kind === 'endpoint' && !draft.controller) next = 'connection'
+  } else if (!['welcome'].includes(next)) {
+    if (!active()) return
+    resetDraft()
+  }
+  view = next
+  if (wasBar !== (view === 'bar')) {
+    await save({ ...lib, bar: view === 'bar' })
+    await place()
+  }
+  render()
+}
+async function inspect(full = false) {
+  const p = active()
+  if (!p || busy || (!full && checking)) return
+  const serial = ++request
+  checking = true
+  if (full) refreshView()
+  const key = sessionKeys.get(p.id)
+  const token = p.kind === 'endpoint' && key?.url === p.url ? key.token : ''
+  try {
+    const data = await invoke('operate', { profile: p, action: full ? 'discover' : 'probe', token })
+    if (serial !== request) return
+    if (
+      !data ||
+      typeof data !== 'object' ||
+      !Array.isArray(data.models) ||
+      !data.models.every((x) => typeof x === 'string') ||
+      (data.cached && (!Array.isArray(data.cached) || !data.cached.every((x) => typeof x === 'string')))
+    )
+      throw 'protocol'
+    report = {
+      ...(full ? {} : { cached: report?.cached, arch: report?.arch, docker: report?.docker }),
+      ...data,
+    }
+  } catch (err) {
+    if (serial === request) report = { state: 'offline', error: String(err) }
+  } finally {
+    if (serial === request) {
+      checking = false
+      refreshView()
+    }
+  }
+}
+async function activate(id) {
+  if (busy) return
+  if (!lib.profiles.some((p) => p.id === id)) return
+  await save({ ...lib, active: id })
+  report = null
+  checking = false
+  request++
+  resetDraft()
+  if (view !== 'bar') view = 'overview'
+  render()
+  await inspect(true)
+}
+async function storeProfile() {
+  if (!collect() || !draft) return
+  if (draft.controller && !draft.service) throw 'service'
+  const old = lib.profiles.find((p) => p.id === draft.id)
+  if (
+    old &&
+    old.kind !== 'endpoint' &&
+    canControl(old, report) === 'stop' &&
+    ['kind', 'target', 'port'].some((k) => old[k] !== draft[k])
+  ) {
+    throw t(
+      'Stop the managed container before moving the profile.',
+      'Vor dem Verschieben des Profils den verwalteten Container stoppen.',
+    )
+  }
+  if (draft.kind === 'endpoint') {
+    if (!draft.controller || draft.controller === 'linux') draft.target = ''
+    if (old?.url !== draft.url) sessionKeys.delete(draft.id)
+  } else {
+    draft.url = ''
+    sessionKeys.delete(draft.id)
+  }
+  const next = upsert(lib, draft)
+  await save(next)
+  if (draftKey && draft.url && draft.url === keyOrigin)
+    sessionKeys.set(draft.id, { url: draft.url, token: draftKey })
+  resetDraft()
+  view = 'overview'
+  report = null
+  checking = false
+  request++
+  render()
+  await inspect(true)
+}
+async function manage(action) {
+  const p = active()
+  if (busy || canControl(p, report) !== (action === 'restart' ? 'stop' : action)) return
+  if (view === 'bar') await go('overview')
+  const start = action === 'start'
+  const verb = start
+    ? t('Start', 'Starten')
+    : action === 'restart'
+      ? t('Restart', 'Neu starten')
+      : t('Stop', 'Stoppen')
+  const question = p.controller ? `${verb} · ${p.service}?` : `${verb} · ${p.name}?`
+  const warning = start
+    ? t('This service can allocate GPU memory.', 'Dieser Dienst kann GPU-Speicher belegen.')
+    : t('Active requests can be interrupted.', 'Laufende Anfragen können abbrechen.')
+  const detail = p.controller
+    ? `${warning}\n\n${p.serviceType} · ${p.service}\n${p.target || p.controller}  →  ${p.url}`
+    : start
+      ? t(
+          'This can download a Docker image and model weights. The service binds to loopback.',
+          'Dies kann ein Docker-Image und Modellgewichte herunterladen. Der Dienst bindet an Loopback.',
+        ) + `\n\n${p.model}\n${promptTarget(p)} · ${p.port} · ${p.context} tokens · ${p.gpu}% GPU\n${p.image}`
+      : warning + '\n' + p.name
+  if (!(await choose(question, detail, verb, !start))) return
+  if (active()?.id !== p.id) return
+  busy = action
+  request++
+  checking = false
+  render()
+  try {
+    await invoke('operate', { profile: p, action, token: '' })
+  } finally {
+    busy = ''
+    await inspect(true)
+  }
+}
+async function doAgent(action) {
+  if (!collect()) return
+  const provider = assistant
+  if (action === 'checkCli') {
+    login = null
+    say(t('Checking the local CLI…', 'Lokale CLI wird geprüft…'))
+    const status = await invoke('assistant_status', { agent: provider })
+    if (provider === assistant && view === 'assistant') {
+      login = status
+      render()
+      $('#notice').hidden = true
+    }
+    return
+  }
+  if (action === 'setup') {
+    const preview = await invoke('setup_brief', { profile: current() })
+    if (!agentBrief || preview !== agentBrief)
+      throw t('Review the updated setup brief.', 'Aktualisierten Auftrag prüfen.')
+    if (
+      !login?.signedIn ||
+      !(await choose(
+        t('Open an interactive setup session?', 'Interaktive Einrichtung starten?'),
+        t(
+          'Your CLI may share the displayed brief with its provider. Review all proposed commands in the terminal.',
+          'Deine CLI kann den angezeigten Auftrag an den Anbieter senden. Prüfe die Befehle im Terminal.',
+        ),
+        t('Open terminal', 'Terminal öffnen'),
+      ))
+    )
+      return
+  }
+  await invoke('assistant_open', { profile: current(), agent: provider, action })
+  say(t('Continue in the terminal, then check again.', 'Im Terminal fortfahren und danach erneut prüfen.'))
+}
+async function handle(action, button) {
+  if (!action || !button || button.disabled || dialog.open) return
+  if (busy && !['minimize', 'language'].includes(action))
+    return say(t('Wait for the current operation.', 'Aktuellen Vorgang abwarten.'))
+  switch (action) {
+    case 'language':
+      if (!collect()) return
+      lib.language = lib.language === 'en' ? 'de' : 'en'
+      if (active() && !broken) await save(lib)
+      return render()
+    case 'minimize':
+      return win.minimize()
+    case 'quit':
+      return invoke('quit')
+    case 'pick':
+      startKind = button.dataset.value
+      return render()
+    case 'continue':
+      resetDraft()
+      draft = blankProfile(startKind, crypto.randomUUID())
+      return go('connection')
+    case 'back':
+    case 'add':
+      return go('welcome')
+    case 'save':
+      return storeProfile()
+    case 'detect':
+      if (!draft) return
+      detected = await invoke('targets')
+      if (view === 'connection' && draft) {
+        const entries = (draft.controller || draft.kind) === 'wsl' ? detected.distros : detected.aliases
+        if (entries.length && !$('[name=target]').value) $('[name=target]').value = entries[0]
+        $('#targets').innerHTML = entries.map((a) => `<option value="${e(a)}"></option>`).join('')
+        say(
+          entries.length
+            ? t('Available targets: ', 'Verfügbare Ziele: ') + entries.length
+            : t(
+                'No local entries. Enter the target manually.',
+                'Keine lokalen Einträge. Ziel manuell eintragen.',
+              ),
+        )
+      }
+      return
+    case 'delete':
+      if (active().kind !== 'endpoint' && canControl(active(), report) === 'stop')
+        throw t('Stop this managed container first.', 'Verwalteten Container zuerst stoppen.')
+      if (
+        await choose(
+          t('Remove this profile?', 'Profil entfernen?'),
+          t(
+            'Only this saved connection will be removed.',
+            'Nur diese gespeicherte Verbindung wird entfernt.',
+          ),
+          t('Remove', 'Entfernen'),
+          true,
+        )
+      ) {
+        const profiles = lib.profiles.filter((p) => p.id !== lib.active)
+        const id = lib.active
+        await save({ ...lib, profiles, active: profiles[0]?.id || '' })
+        sessionKeys.delete(id)
+        report = null
+        checking = false
+        request++
+        if (active()) return activate(lib.active)
+        return go('welcome')
+      }
+      return
+    case 'findServices': {
+      if (!collect()) return
+      button.disabled = true
+      try {
+        const result = await invoke('operate', { profile: draft, action: 'list', token: '' })
+        if (view !== 'connection' || !button.isConnected) return
+        foundServices = Array.isArray(result.services) ? result.services.slice(0, 64) : []
+        if (!foundServices.length)
+          say(
+            t(
+              'No matching vLLM services. Check the manager or enter the name.',
+              'Keine passenden vLLM-Dienste. Diensttyp prüfen oder Namen eintragen.',
+            ),
+          )
+        render()
+      } finally {
+        button.disabled = false
+      }
+      return
+    }
+    case 'pickService': {
+      if (!collect() || !foundServices[Number(button.dataset.value)]) return
+      draft.service = foundServices[Number(button.dataset.value)].name
+      foundServices = []
+      render()
+      return
+    }
+    case 'pickProfile':
+      return activate(lib.profiles[Number(button.dataset.value)].id)
+    case 'scanFleet':
+      return scanFleet()
+    case 'fleetAction': {
+      const p = lib.profiles[Number(button.dataset.index)],
+        desired = button.dataset.value
+      await activate(p.id)
+      if (desired !== 'overview' && active()?.id === p.id && view === 'overview') await manage(desired)
+      return
+    }
+    case 'selectModel': {
+      const models = [...new Set([...(report?.models || []), ...(report?.cached || [])])]
+      const id = models[Number(button.dataset.value)]
+      if (!id || !/^[-A-Za-z0-9._]+\/[-A-Za-z0-9._]+$/.test(id)) throw 'model'
+      draft = { ...active(), model: id }
+      return go('runtime')
+    }
+    case 'codex':
+    case 'claude':
+      assistant = action
+      login = null
+      return render()
+    case 'login':
+    case 'setup':
+    case 'checkCli':
+      return doAgent(action)
+    case 'copyBrief':
+    case 'tunnel': {
+      const p = active()
+      const value =
+        action === 'copyBrief'
+          ? agentBrief
+          : `ssh -N -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o ForwardAgent=no -L 127.0.0.1:${p.port}:127.0.0.1:${p.port} -- ${p.target}`
+      if (value) {
+        await navigator.clipboard.writeText(value)
+        say(t('Copied', 'Kopiert'))
+      }
+      return
+    }
+    case 'center':
+      await save({ ...lib, position: 0.5 })
+      return say(t('Bar centered', 'Leiste zentriert'))
+    case 'restart':
+    case 'start':
+    case 'stop':
+      return manage(action)
+    case 'discover':
+      return inspect(true)
+    case 'cycle':
+      return activate(
+        lib.profiles[(lib.profiles.findIndex((p) => p.id === lib.active) + 1) % lib.profiles.length].id,
+      )
+    case 'services':
+    case 'bar':
+    case 'overview':
+    case 'appearance':
+    case 'connection':
+    case 'runtime':
+    case 'assistant':
+      return go(action)
+  }
+}
+function fail(err) {
+  say(explain(String(err)), true)
+}
+root.addEventListener('click', (ev) => {
+  const button = ev.target.closest('button[data-act]')
+  if (button) handle(button.dataset.act, button).catch(fail)
+})
+root.addEventListener('submit', (ev) => {
+  ev.preventDefault()
+  storeProfile().catch(fail)
+})
+root.addEventListener('input', (ev) => {
+  if (ev.target.name === 'target') foundServices = []
+})
+root.addEventListener('change', (ev) => {
+  const f = ev.target
+  if (f.id === 'active') activate(f.value).catch(fail)
+  if (f.name === 'kind' && draft) {
+    const oldName = $('[name=name]').value
+    foundServices = []
+    draft = {
+      ...draft,
+      name: oldName,
+      kind: f.value,
+      controller: null,
+      service: '',
+      serviceType: '',
+      target: '',
+      url: f.value === 'endpoint' ? 'http://127.0.0.1:8000' : '',
+    }
+    draftKey = undefined
+    keyOrigin = ''
+    render()
+  }
+  if (draft && ['controller', 'serviceType'].includes(f.name)) {
+    const ctrl = f.name === 'controller' ? f.value : draft.controller
+    const form = f.form
+    draft.name = form.elements.name.value
+    draft.url = form.elements.url.value.trim()
+    if (form.elements.token.value) {
+      draftKey = form.elements.token.value.trim()
+      keyOrigin = draft.url
+    }
+    draft.target = f.name === 'controller' ? '' : form.elements.target?.value.trim() || ''
+    draft.controller = ctrl || null
+    draft.serviceType = ctrl ? (f.name === 'controller' ? 'docker' : f.value) : ''
+    draft.service = ''
+    foundServices = []
+    render()
+  }
+  if (f.form?.id === 'appearance')
+    save({ ...lib, [f.name]: f.type === 'checkbox' ? f.checked : f.value }).catch(fail)
+})
+root.addEventListener('mousedown', async (ev) => {
+  if (ev.button !== 0 || !ev.target.closest('[data-drag]')) return
+  dragging = true
+  try {
+    await win.startDragging()
+    let last = '',
+      stable = 0
+    for (let n = 0; n < 150; n++) {
+      await new Promise((resolve) => setTimeout(resolve, 130))
+      const here = await invoke('screens')
+      const signature = JSON.stringify([here.monitor, here.position])
+      stable = signature === last ? stable + 1 : 0
+      last = signature
+      if (stable >= 3 && n > 4 && here.monitor && view === 'bar') {
+        await save({ ...lib, monitor: here.monitor, position: here.position })
+        await place()
+        break
+      }
+    }
+  } catch (err) {
+    fail(err)
+  } finally {
+    dragging = false
+  }
+})
+async function init() {
+  env = await invoke('read_library')
+  lib = env.library || lib
+  startKind = localKind(env.os) || 'ssh'
+  view = active() ? (lib.bar ? 'bar' : 'overview') : 'welcome'
+  if (!active() && env.target && ['ssh', localKind(env.os), 'endpoint'].includes(env.target)) {
+    if (env.language) lib.language = env.language === '1031' ? 'de' : 'en'
+    assistant = env.assistant || 'codex'
+    startKind = env.target
+    draft = blankProfile(startKind, crypto.randomUUID())
+    view = env.assistant && startKind === 'wsl' ? 'assistant' : 'connection'
+  }
+  await displayInfo()
+  render()
+  await place()
+  if (active()) inspect(true)
+  setInterval(() => {
+    if (!checking && !busy && active() && ['overview', 'bar'].includes(view)) inspect()
+  }, 10000)
+  setInterval(() => displayInfo().catch(() => {}), 2200)
+}
+init().catch(async (err) => {
+  broken = true
+  root.innerHTML = `<main>${mark}<h2>Eclipse</h2><p>${e(explain(err))}</p>${button('quit', 'Close', 'close')}</main>`
+  await place()
+})
