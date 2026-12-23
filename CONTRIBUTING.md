@@ -28,6 +28,8 @@ npm run build -- --ci --target universal-apple-darwin --bundles dmg -- --locked
 
 Choose the command matching your build host. Universal Mac builds require both Apple Rust targets. See the [package workflow](.github/workflows/packages.yml) for examples. The workflow only produces artifacts and has read-only repository permissions. Publishing is a separate maintainer action.
 
+If GitHub cannot allocate a macOS Arm runner, choose **Rebuild only the universal Mac package on an Intel runner** in the manual workflow. This skips Windows and Linux. Both Mac build hosts produce the same two target architectures. The workflow verifies the signature and both slices inside the mounted disk image.
+
 Before a release, review the lockfiles and security scan, examine the staged content and final binaries for personal paths or secrets, verify installers on supported machines, and publish SHA-256 checksums alongside the release notes. Do not add credentials, local host identifiers or model weights.
 
 ## Pull requests

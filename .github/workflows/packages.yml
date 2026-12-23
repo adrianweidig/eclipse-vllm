@@ -1,12 +1,18 @@
 name: Desktop packages
 on:
   workflow_dispatch:
+    inputs:
+      macos_intel_only:
+        description: Rebuild only the universal Mac package on an Intel runner
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   desktop:
+    if: ${{ !inputs.macos_intel_only }}
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -22,10 +28,6 @@ jobs:
             os: windows-latest
             args: --target aarch64-pc-windows-msvc --bundles nsis --no-sign
             path: src-tauri/target/aarch64-pc-windows-msvc/release/bundle/nsis/*.exe
-          - name: macos-universal
-            os: macos-latest
-            args: --target universal-apple-darwin --bundles dmg
-            path: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
           - name: linux-x64
             os: ubuntu-24.04
             args: --bundles deb
@@ -46,24 +48,8 @@ jobs:
       - run: rustup default stable
       - if: matrix.name == 'windows-arm64'
         run: rustup target add aarch64-pc-windows-msvc
-      - if: runner.os == 'macOS'
-        run: |
-          rustup target add aarch64-apple-darwin x86_64-apple-darwin
-          echo "APPLE_SIGNING_IDENTITY=-" >> "$GITHUB_ENV"
       - run: npm ci --ignore-scripts
       - run: npm run build -- --ci ${{ matrix.args }} -- --locked
-      - name: Verify the universal app inside the disk image
-        if: runner.os == 'macOS'
-        run: |
-          image=(src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg)
-          hdiutil verify "${image[0]}"
-          mount="$RUNNER_TEMP/eclipse-mount"
-          mkdir "$mount"
-          hdiutil attach -nobrowse -readonly -mountpoint "$mount" "${image[0]}"
-          trap 'hdiutil detach "$mount"' EXIT
-          app="$mount/Eclipse vLLM.app"
-          codesign --verify --deep --strict --verbose=2 "$app"
-          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/eclipse-vllm"
       - name: Validate the Debian package and Linux host helper
         if: runner.os == 'Linux'
         run: |
@@ -81,5 +67,43 @@ jobs:
         with:
           name: eclipse-${{ matrix.name }}
           path: ${{ matrix.path }}
+          if-no-files-found: error
+          retention-days: 7
+
+  macos:
+    name: macos-universal
+    runs-on: ${{ inputs.macos_intel_only && 'macos-26-intel' || 'macos-latest' }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: rustup toolchain install stable --profile minimal
+      - run: rustup default stable
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: npm ci --ignore-scripts
+      - name: Package Apple silicon and Intel
+        env:
+          APPLE_SIGNING_IDENTITY: '-'
+        run: npm run build -- --ci --target universal-apple-darwin --bundles dmg -- --locked
+      - name: Verify the universal app inside the disk image
+        run: |
+          image=(src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg)
+          hdiutil verify "${image[0]}"
+          mount="$RUNNER_TEMP/eclipse-mount"
+          mkdir "$mount"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mount" "${image[0]}"
+          trap 'hdiutil detach "$mount"' EXIT
+          app="$mount/Eclipse vLLM.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/eclipse-vllm"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: eclipse-macos-universal
+          path: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
           if-no-files-found: error
           retention-days: 7
