@@ -76,7 +76,9 @@ def smoke(lang, browser, directory, fresh=False):
     def bar():
         act("bar")
         width = page.evaluate("lastSize.width")
-        page.set_viewport_size({"width": width, "height": 64})
+        dense = page.evaluate("lastSize.compact")
+        assert dense == page.evaluate("fake.lib.sparkBar.compact")
+        page.set_viewport_size({"width": width, "height": 56 if dense else 64})
         page.wait_for_selector(".spStrip")
         fit(".spStrip")
         return width
@@ -164,6 +166,9 @@ def smoke(lang, browser, directory, fresh=False):
         assert "275 ms" in page.locator(".spResult").inner_text()
         page.evaluate("signal('profiles')")
         page.wait_for_selector(".spEditor")
+        page.evaluate("signal('bar')")
+        page.wait_for_selector(".spStrip")
+        assert page.evaluate("lastSize.bar")
         act("overview")
         act("sp-access")
         act("sp-copy-key")

@@ -39,6 +39,8 @@ fn read_library(app: AppHandle) -> Result<Value> {
               "target":flag("--target=",&["ssh","wsl","endpoint","spark"]),
               "sparkInstalled":supervisor::installed(),
               "profilesRequested":args.iter().any(|a| a=="--profiles"),
+              "barRequested":args.iter().any(|a| a=="--bar" || a=="--tray"),
+              "trayRequested":args.iter().any(|a| a=="--tray"),
               "startup":args.iter().any(|a| a=="--startup"),
               "assistant":flag("--assistant=",&["claude","codex"]),
               "language":flag("--language=",&["1031","1033"])}),
@@ -135,12 +137,18 @@ fn main() {
                 }
                 Err(std::fs::TryLockError::WouldBlock) => {
                     // A fixed, empty signal carries no arguments or commands.
-                    let signal = if std::env::args_os().skip(1).any(|s| s == "--profiles") {
-                        "profiles.request"
-                    } else {
-                        "show.request"
-                    };
-                    let _ = std::fs::create_dir(root.join(signal));
+                    let args: Vec<_> = std::env::args_os().skip(1).collect();
+                    let has = |flag: &str| args.iter().any(|arg| arg == flag);
+                    if has("--profiles") {
+                        let _ = std::fs::create_dir(root.join("profiles.request"));
+                    } else if !has("--tray") && !has("--startup") {
+                        let signal = if has("--bar") {
+                            "bar.request"
+                        } else {
+                            "show.request"
+                        };
+                        let _ = std::fs::create_dir(root.join(signal));
+                    }
                     app.handle().exit(0);
                     return Ok(());
                 }

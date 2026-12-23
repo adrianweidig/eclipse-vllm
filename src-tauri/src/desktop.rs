@@ -84,10 +84,13 @@ pub async fn screens(window: WebviewWindow) -> Result<Value> {
 fn read_screens(window: WebviewWindow) -> Result<Value> {
     if let Ok(dir) = window.app_handle().path().app_config_dir() {
         let profiles = std::fs::remove_dir(dir.join("profiles.request")).is_ok();
-        if std::fs::remove_dir(dir.join("show.request")).is_ok() || profiles {
+        let bar = std::fs::remove_dir(dir.join("bar.request")).is_ok();
+        if std::fs::remove_dir(dir.join("show.request")).is_ok() || profiles || bar {
             reveal(&window);
             if profiles {
                 let _ = window.emit("eclipse-tray", "profiles");
+            } else if bar {
+                let _ = window.emit("eclipse-tray", "bar");
             }
         }
     }
@@ -131,6 +134,7 @@ pub fn layout(
     width: u32,
     transparency: Option<u8>,
     hidden: Option<bool>,
+    compact: Option<bool>,
 ) -> Result<()> {
     #[cfg(windows)]
     windows::opacity(
@@ -163,7 +167,10 @@ pub fn layout(
     let area = m.work_area();
     let scale = m.scale_factor();
     let (w, h) = if bar {
-        (width.clamp(350, 1100), 64)
+        (
+            width.clamp(350, 1100),
+            if compact == Some(true) { 56 } else { 64 },
+        )
     } else {
         (950, 738)
     };

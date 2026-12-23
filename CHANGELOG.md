@@ -8,6 +8,7 @@ One public application now covers both standard vLLM hosts and an optional Windo
 - Configure Qwen 4 NVFP4, Mistral 5 Nano MXFP4 and NVIDIA Decision NVFP4. Pair either chat model with Decision, pause for gaming or keep a manual stop in effect.
 - Preview memory needs and adjust context, SSD embedding offload, vision, decoding and concurrency. Measure first visible text and total response time in a chat trial.
 - Read live Windows GPU segments, RAM, clocks, temperature and power state. Customize bar density, transparency, screen and visible controls. Import legacy bar preferences without importing credentials.
+- Use `--bar` and `--profiles` to navigate within a single instance. Launch with `--tray` to hide the window once. The compact N1X bar uses 56 logical pixels of height.
 - Keep supervisor-managed chat and Decision workers out of the generic existing-service controls.
 - Qwen's standalone recipe uses a pinned, hash-verified processor. See [runtime requirements](docs/spark-runtime.md) and [security](SECURITY.md) before preparation.
 

@@ -71,7 +71,16 @@ The other types are `noul` for exactly two alternatives ordered false then true,
 
 The embedded [host package](../src-tauri/spark) uses the Python standard library. vLLM, CUDA and model-specific Python dependencies run inside the pinned containers. [Recipes](../src-tauri/spark/recipes.py) list the exact image digests, checkpoint revisions and accepted settings. The helper uses the local default Docker context, publishes only to IPv4 loopback, runs the model process under the regular Linux UID and mounts weights and helper files read-only. The process receives its API key from a read-only file. No startup daemon is added.
 
-On Windows, Eclipse creates `%APPDATA%\io.github.adrianweidig.eclipse-vllm\profiles.json` on save. It stores connection details and display preferences. The app reads available monitors and GPU counters on demand. Treat this folder as private. Use `eclipse-vllm.exe --profiles` to open the model settings and `eclipse-vllm.exe --startup` for a login shortcut that honors **Hide at login**. A second invocation signals the existing window. Closing the app leaves model processes running. To release their memory, use **Stop models**.
+On Windows, Eclipse creates `%APPDATA%\io.github.adrianweidig.eclipse-vllm\profiles.json` on save. It stores connection details and display preferences. The app reads available monitors and GPU counters on demand. Treat this folder as private. Closing the app leaves model processes running. To release their memory, use **Stop models**.
+
+| Windows shortcut | Behavior |
+| --- | --- |
+| `eclipse-vllm.exe --bar` | Open the saved profile as a compact bar. Return an open settings window to the bar. |
+| `eclipse-vllm.exe --profiles` | Open the model settings in the same instance. |
+| `eclipse-vllm.exe --bar --startup` | Use the bar at sign-in and honor **Hide at login**. |
+| `eclipse-vllm.exe --tray` | Start hidden once without changing preferences. |
+
+Quiet launches leave an already running instance alone. If the tray is unavailable, the window stays accessible. The N1X compact setting reduces both the width and height of the bar.
 
 WSL stores app data under `~/.local/share/eclipse-vllm/`. The `runtime/` directory holds the versioned helper, `models/` holds revision-specific weights, and `profiles/<id>/` contains settings, the private `api.key` and compiled caches. Keep this directory private. Docker manages its own layers. Stopping a model preserves downloaded files.
 

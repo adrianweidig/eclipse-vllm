@@ -552,6 +552,7 @@ export function createSpark(host) {
   async function event(payload) {
     const { lib, info, r, active } = context()
     if (document.querySelector('dialog')?.open) return
+    if (payload === 'bar' && active) return go('bar')
     if (payload === 'profiles') {
       if (!active) {
         screenRequest = true

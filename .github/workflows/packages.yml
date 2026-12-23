@@ -2,6 +2,10 @@ name: Desktop packages
 on:
   workflow_dispatch:
     inputs:
+      prefer_macos_intel:
+        description: Use an Intel runner for the Mac job in a full package build
+        type: boolean
+        default: false
       macos_intel_only:
         description: Rebuild only the universal Mac package on an Intel runner
         type: boolean
@@ -72,7 +76,7 @@ jobs:
 
   macos:
     name: macos-universal
-    runs-on: ${{ inputs.macos_intel_only && 'macos-26-intel' || 'macos-latest' }}
+    runs-on: ${{ (inputs.macos_intel_only || inputs.prefer_macos_intel) && 'macos-26-intel' || 'macos-latest' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

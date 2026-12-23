@@ -628,6 +628,9 @@ button.spCardName:hover:enabled {
   padding: 6px 10px;
   background: radial-gradient(ellipse at 2% 12%, #1d2b45, #10182b 55%, #0d1627);
 }
+.spStrip.dense {
+  padding-block: 4px;
+}
 .spStrip .grip {
   min-width: 105px;
   gap: 8px;

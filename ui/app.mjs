@@ -684,6 +684,7 @@ const place = (hidden = false) =>
     position: lib.position,
     pinned: lib.pinned,
     width: isSpark(active()) ? stripWidth(lib) : barWidth(lib),
+    compact: isSpark(active()) && lib.sparkBar.compact,
     transparency: isSpark(active()) ? lib.sparkBar.transparency : 0,
     hidden,
   })
@@ -1351,9 +1352,11 @@ async function init() {
   await displayInfo()
   const requested = env.profilesRequested || spark.profilesRequested
   if (requested && active()) view = isSpark(active()) ? 'models' : 'overview'
+  else if (env.barRequested && active()) view = 'bar'
   render()
   await spark.refreshTray()
-  await place(!requested && env.startup && isSpark(active()) && lib.sparkBar.minimized && spark.tray)
+  const quiet = env.trayRequested || (env.startup && isSpark(active()) && lib.sparkBar.minimized)
+  await place(Boolean(active() && !requested && quiet && spark.tray))
   if (active()) inspect(true)
   let last = Date.now()
   setInterval(() => {
