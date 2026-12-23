@@ -12,7 +12,7 @@ test('separate connections, preferences and non-destructive updates', () => {
   assert.equal(lib.profiles[0].name, original.name)
   assert.equal(localKind('macos'), null)
 })
-test('only managed containers have controls', () => {
+test('managed containers and explicitly linked services have controls even with their API down', () => {
   const remote = blankProfile('endpoint', '1')
   const p = { ...blankProfile('wsl', '2'), model: 'org/name' }
   assert.equal(canControl(remote, { state: 'ready', container: 'running' }), '')

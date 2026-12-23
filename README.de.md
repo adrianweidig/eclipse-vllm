@@ -25,6 +25,10 @@ Eclipse steuert **vLLM** über eine schmale Desktop-Leiste. Du kannst einen Serv
 5. Mit **Speichern & prüfen** kontrollierst du die Verbindung. In **Dienste** lassen sich mehrere Profile prüfen und einzeln bedienen. Ein Profilwechsel verändert laufende Dienste nicht.
 6. Über **Kompakte Leiste** wechselst du zur schmalen Ansicht. Ziehe die Leiste am Logo oder wähle den Bildschirm in den Einstellungen.
 
+Bei einer vorhandenen API ist **Nur API** die Option für Konten ohne Steuerzugriff. Wähle **WSL 2**, **Linux** oder **SSH**, wenn du den Dienst steuern möchtest. Eclipse übernimmt die Startparameter bestehender Dienste unverändert. Ein automatisch entfernter Docker-Container lässt sich nach dem Stopp nicht mehr starten und erscheint daher nicht in der Liste.
+
+![Dienststeuerung in Eclipse mit Testdaten](assets/link-service.png)
+
 ![Eclipse-Dienstübersicht mit Testdaten](assets/services.png)
 
 ## Einrichtungsassistent

@@ -52,6 +52,31 @@ jobs:
           echo "APPLE_SIGNING_IDENTITY=-" >> "$GITHUB_ENV"
       - run: npm ci --ignore-scripts
       - run: npm run build -- --ci ${{ matrix.args }} -- --locked
+      - name: Verify the universal app inside the disk image
+        if: runner.os == 'macOS'
+        run: |
+          image=(src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg)
+          hdiutil verify "${image[0]}"
+          mount="$RUNNER_TEMP/eclipse-mount"
+          mkdir "$mount"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mount" "${image[0]}"
+          trap 'hdiutil detach "$mount"' EXIT
+          app="$mount/Eclipse vLLM.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/eclipse-vllm"
+      - name: Validate the Debian package and Linux host helper
+        if: runner.os == 'Linux'
+        run: |
+          package=(src-tauri/target/release/bundle/deb/*.deb)
+          test "$(dpkg-deb -f "${package[0]}" Architecture)" = amd64
+          dpkg-deb -x "${package[0]}" "$RUNNER_TEMP/eclipse-deb"
+          test -x "$RUNNER_TEMP/eclipse-deb/usr/bin/eclipse-vllm"
+          python3 -B -m unittest discover -s tests -p test_host.py
+      - name: Check NSIS archive
+        if: runner.os == 'Windows'
+        run: |
+          $installer = Get-Item '${{ matrix.path }}'
+          7z t $installer.FullName
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: eclipse-${{ matrix.name }}

@@ -106,12 +106,18 @@ function explain(code) {
       'A session key is required. Add it under Connection.',
       'Sitzungsschlüssel unter Verbindung ergänzen.',
     ),
-    read_only: t('External endpoint · monitoring only', 'Externer Endpunkt · nur Überwachung'),
+    read_only: t(
+      'Link a Docker container or systemd unit to enable start, stop and restart.',
+      'Verbinde einen Docker-Container oder systemd-Dienst für Start, Stopp und Neustart.',
+    ),
     docker: t(
       'Docker is unavailable. Check GPU support and Docker access with the setup assistant.',
       'Docker ist nicht erreichbar. GPU und Docker-Zugriff mit dem Assistenten prüfen.',
     ),
-    not_owned: t('Eclipse can only stop its own container.', 'Eclipse kann nur eigene Container stoppen.'),
+    not_owned: t(
+      'Check the container owner or link an existing service.',
+      'Container-Zuordnung prüfen oder vorhandenen Dienst verbinden.',
+    ),
     running: t(
       'Already running. Stop before changing models.',
       'Bereits aktiv. Vor dem Modellwechsel stoppen.',
@@ -280,8 +286,67 @@ function control(p) {
       action === 'start' ? 'primary' : 'danger',
     )
   if (p.kind === 'endpoint')
-    return button('connection', t('Link service', 'Dienst verbinden'), 'power', 'small')
+    return button(
+      'connection',
+      p.controller ? t('Check service', 'Dienst prüfen') : t('Link service', 'Dienst verbinden'),
+      'power',
+      'small',
+    )
+  if (report?.state === 'ready' && report.container === 'absent')
+    return button('attach', t('Link service', 'Dienst verbinden'), 'power', 'small')
   return button('runtime', t('Model settings', 'Modelloptionen'), 'cube', '')
+}
+function serviceStatus(p, r, busy, own, ready) {
+  if (busy) {
+    if (busy === 'start' && !p.controller)
+      return t(
+        'Waiting for Docker. The first download can take several minutes.',
+        'Warte auf Docker. Der erste Download kann einige Minuten dauern.',
+      )
+    return t('Waiting for service control…', 'Warte auf die Dienststeuerung…')
+  }
+  if (r.serviceError) return explain(r.serviceError)
+  if (r.error) return explain(r.error)
+  const apiError =
+    r.apiError && r.apiError !== 'network'
+      ? r.apiError
+      : ['auth', 'unsupported'].includes(r.state)
+        ? r.state
+        : ''
+  if (p.controller) {
+    const state =
+      {
+        running: t('running', 'läuft'),
+        restarting: t('restarting', 'startet neu'),
+        transition: t('changing state', 'wechselt den Zustand'),
+        exited: t('stopped', 'gestoppt'),
+        created: t('created', 'angelegt'),
+      }[r.container] ||
+      r.container ||
+      '—'
+    const note = apiError
+      ? explain(apiError)
+      : own && !ready
+        ? t('Waiting for the API.', 'Warte auf die API.')
+        : ''
+    return [p.service, state, note].filter(Boolean).join(' · ')
+  }
+  if (apiError) return explain(apiError)
+  if (r.container === 'foreign') return explain('not_owned')
+  if (r.container === 'exited')
+    return t(
+      'Container stopped. If unexpected, check the Docker logs.',
+      'Container gestoppt. Bei unerwartetem Stopp das Docker-Protokoll prüfen.',
+    )
+  if (own && !ready) return t('Container is running. Waiting for vLLM.', 'Container läuft. Warte auf vLLM.')
+  if (r.docker === false && !ready) return explain('docker')
+  if ((ready && !own) || p.kind === 'endpoint') return explain('read_only')
+  if (!ready && !p.model)
+    return t(
+      'Select a cached model or enter a model ID.',
+      'Modell aus dem Cache wählen oder Modell-ID eintragen.',
+    )
+  return ''
 }
 function overview() {
   const p = active(),
@@ -290,40 +355,7 @@ function overview() {
     own = ['running', 'paused', 'restarting'].includes(r.container)
   const actual = r.models?.[0]
   const detail = actual || p.model || t('No model detected', 'Kein Modell erkannt')
-  const status = busy
-    ? t(
-        'Waiting for Docker. The first download can take several minutes.',
-        'Warte auf Docker. Der erste Download kann einige Minuten dauern.',
-      )
-    : r.serviceError
-      ? explain(r.serviceError)
-      : r.apiError && r.apiError !== 'network'
-        ? explain(r.apiError)
-        : r.error
-          ? explain(r.error)
-          : r.state === 'auth' || r.state === 'unsupported'
-            ? explain(r.state)
-            : r.container === 'foreign'
-              ? explain('not_owned')
-              : r.container === 'exited'
-                ? t(
-                    'Container exited. Check the Docker logs on the host.',
-                    'Container beendet. Docker-Protokoll auf dem Ziel prüfen.',
-                  )
-                : own && !ready
-                  ? t('Container is running. Waiting for vLLM.', 'Container läuft. Warte auf vLLM.')
-                  : r.docker === false && !ready
-                    ? explain('docker')
-                    : ready && !own && !p.controller
-                      ? explain('read_only')
-                      : p.controller
-                        ? p.service + ' · ' + (r.container || '—')
-                        : p.kind !== 'endpoint' && !ready && !p.model
-                          ? t(
-                              'Select a cached model or enter a model ID.',
-                              'Modell aus dem Cache wählen oder Modell-ID eintragen.',
-                            )
-                          : ''
+  const status = serviceStatus(p, r, busy, own, ready)
   const discovered = [
     ...new Set([...(r.models || []), ...(r.cached || [])].filter((x) => typeof x === 'string')),
   ]
@@ -364,17 +396,29 @@ function formFooter(p) {
   ${button('save', t('Save & check', 'Speichern & prüfen'), 'check', 'primary')}</div></footer>`
 }
 let foundServices = [],
+  apiOnlyChosen = false,
   serviceReports = new Map(),
   readingFleet = false
 function linkService(p) {
   const local = localKind(env.os)
-  const controls = [['', t('API only', 'Nur API')], ['ssh', 'SSH'], ...(local ? [[local, names[local]]] : [])]
+  const controls = [
+    ...(local ? [[local, names[local]]] : []),
+    ['ssh', 'SSH'],
+    ['api', t('API only', 'Nur API')],
+  ]
+  const selected = p.controller || (apiOnlyChosen ? 'api' : '')
   const types = [
     ['docker', 'Docker'],
     ['system', 'systemd · system'],
     ['user', 'systemd · user'],
   ]
-  const control = select('controller', t('Service control', 'Dienststeuerung'), p.controller || '', controls)
+  const control = `<fieldset class="controllers"><legend>${t('Service control', 'Dienststeuerung')}</legend>
+    <div class="tabs">${controls
+      .map(
+        ([value, name]) =>
+          `<label><input required type="radio" name="controller" value="${e(value)}" ${selected === value ? 'checked' : ''}><span>${e(name)}</span></label>`,
+      )
+      .join('')}</div></fieldset>`
   const scope = select('serviceType', t('Manager', 'Diensttyp'), p.serviceType, types)
   const target =
     p.controller === 'linux'
@@ -475,13 +519,23 @@ function connection() {
       ['ssh', 'SSH · Linux / DGX Spark'],
       ['endpoint', 'vLLM API'],
     ].filter((x) => x[0])
-  return `${subtitle(text('connection'), t('One profile per connection and set of serving limits.', 'Ein Profil pro Verbindung und Modellkonfiguration.'))}
+  const guidance =
+    p.kind === 'endpoint'
+      ? t(
+          'Use HTTPS or local HTTP. Only /v1 is accepted as an optional path.',
+          'HTTPS oder lokales HTTP verwenden. Als optionaler Pfad ist nur /v1 zulässig.',
+        )
+      : t(
+          'One profile per connection and set of serving limits.',
+          'Ein Profil pro Verbindung und Modellkonfiguration.',
+        )
+  return `${subtitle(text('connection'), guidance)}
     <form class="fields" id="settings">
     <div class="pair">${field('name', t('Profile name', 'Profilname'), p.name, 'required maxlength="64"')}${select('kind', t('Connection type', 'Verbindungstyp'), p.kind, kinds)}</div>
     ${
       p.kind === 'endpoint'
-        ? `${field('url', t('vLLM origin', 'vLLM-Adresse'), p.url, 'required type="url" autocomplete="off"', t('HTTPS, or HTTP on localhost. No URL paths other than /v1.', 'HTTPS oder HTTP auf localhost. Pfade außer /v1 sind nicht zulässig.'))}
-    ${field('token', t('Optional API key · this session only', 'Optionaler API-Schlüssel · nur diese Sitzung'), '', 'type="password" maxlength="4096" autocomplete="off" placeholder="••••••••"')}
+        ? `<div class="pair">${field('url', t('vLLM origin', 'vLLM-Adresse'), p.url, 'required type="url" autocomplete="off" placeholder="https://inference.example.org"')}
+    ${field('token', t('Optional API key · this session only', 'API-Schlüssel · optional, nur für diese Sitzung'), '', 'type="password" maxlength="4096" autocomplete="off" placeholder="••••••••"')}</div>
     ${linkService(p)}`
         : `<div class="pair">
       ${
@@ -667,6 +721,7 @@ function collect() {
 }
 function resetDraft() {
   foundServices = []
+  apiOnlyChosen = false
   draft = null
   draftKey = undefined
   keyOrigin = ''
@@ -681,7 +736,10 @@ async function go(next) {
   }
   if (['runtime', 'assistant', 'connection'].includes(next)) {
     if (!collect()) return
-    if (!draft) draft = { ...active() }
+    if (!draft) {
+      draft = { ...active() }
+      apiOnlyChosen = draft.kind === 'endpoint' && !draft.controller
+    }
     if (next === 'assistant' && draft.kind === 'endpoint' && !draft.controller) next = 'connection'
   } else if (!['welcome'].includes(next)) {
     if (!active()) return
@@ -858,6 +916,22 @@ async function handle(action, button) {
     case 'pick':
       startKind = button.dataset.value
       return render()
+    case 'attach': {
+      const p = active()
+      if (!p || p.kind === 'endpoint') return
+      resetDraft()
+      // Preserve the managed profile. A remote host may need an SSH tunnel
+      // or a gateway, so never guess a public address from its alias.
+      draft = {
+        ...blankProfile('endpoint', crypto.randomUUID()),
+        name: p.name,
+        controller: p.kind,
+        target: p.target,
+        serviceType: 'docker',
+        url: p.kind === 'ssh' ? '' : `http://127.0.0.1:${p.port}`,
+      }
+      return go('connection')
+    }
     case 'continue':
       resetDraft()
       draft = blankProfile(startKind, crypto.randomUUID())
@@ -870,9 +944,12 @@ async function handle(action, button) {
     case 'detect':
       if (!draft) return
       detected = await invoke('targets')
-      if (view === 'connection' && draft) {
+      if (view === 'connection' && draft && button.isConnected && $('[name=target]')) {
         const entries = (draft.controller || draft.kind) === 'wsl' ? detected.distros : detected.aliases
-        if (entries.length && !$('[name=target]').value) $('[name=target]').value = entries[0]
+        if (entries.length === 1 && !$('[name=target]').value) {
+          $('[name=target]').value = entries[0]
+          $('[name=target]').dispatchEvent(new Event('input', { bubbles: true }))
+        }
         $('#targets').innerHTML = entries.map((a) => `<option value="${e(a)}"></option>`).join('')
         say(
           entries.length
@@ -911,10 +988,12 @@ async function handle(action, button) {
       return
     case 'findServices': {
       if (!collect()) return
+      const target = draft.target
       button.disabled = true
       try {
         const result = await invoke('operate', { profile: draft, action: 'list', token: '' })
         if (view !== 'connection' || !button.isConnected) return
+        if (($('[name=target]')?.value.trim() || '') !== target) return
         foundServices = Array.isArray(result.services) ? result.services.slice(0, 64) : []
         if (!foundServices.length)
           say(
@@ -1011,7 +1090,14 @@ root.addEventListener('submit', (ev) => {
   storeProfile().catch(fail)
 })
 root.addEventListener('input', (ev) => {
-  if (ev.target.name === 'target') foundServices = []
+  if (ev.target.name === 'target' && draft?.controller) {
+    foundServices = []
+    draft.service = ''
+    const form = ev.target.form
+    form.elements.service.value = ''
+    form.querySelector('#services')?.replaceChildren()
+    form.querySelector('.inventory')?.remove()
+  }
   if (ev.target.name === 'url') {
     // Never carry an unsubmitted bearer token over to a different origin.
     const token = ev.target.form?.elements.namedItem('token')
@@ -1026,6 +1112,7 @@ root.addEventListener('change', (ev) => {
   if (f.name === 'kind' && draft) {
     const oldName = $('[name=name]').value
     foundServices = []
+    apiOnlyChosen = false
     draft = {
       ...draft,
       name: oldName,
@@ -1041,7 +1128,8 @@ root.addEventListener('change', (ev) => {
     render()
   }
   if (draft && ['controller', 'serviceType'].includes(f.name)) {
-    const ctrl = f.name === 'controller' ? f.value : draft.controller
+    const ctrl = f.name === 'controller' ? (f.value === 'api' ? null : f.value) : draft.controller
+    apiOnlyChosen = !ctrl
     const form = f.form
     draft.name = form.elements.name.value
     draft.url = form.elements.url.value.trim()

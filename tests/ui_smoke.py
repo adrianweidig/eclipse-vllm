@@ -30,6 +30,8 @@ window.__TAURI__ = { window:{getCurrentWindow:()=>({minimize:()=>{},startDraggin
       if(args.action==='list')return {services:[{name:'vllm.service',phase:'exited'}]};
       if(args.action==='stop'){fake.active=false;return {}}
       if(args.action==='start'){fake.active=true;return {}}
+      if(fake.external && args.profile.kind==='ssh')
+        return {container:'absent', state:'ready', models:['org/model']};
       if(args.profile.controller)return {state:fake.active?'ready':'offline',container:fake.active?'running':'exited',models:fake.active?['org/test']:[]};
       if(args.profile.kind==='endpoint')return {state:'ready',models:['<img src=x onerror=alert(1)>'],version:'0.35.0'};
       return fake.active?
@@ -111,6 +113,9 @@ def smoke(lang, browser, shots):
     act("add")
     page.locator("[data-value=endpoint]").click()
     act("continue")
+    assert page.locator("input[name=controller]:checked").count() == 0
+    assert not page.locator("#settings").evaluate("el=>el.checkValidity()")
+    page.check("input[name=controller][value=api]")
     page.fill("[name=token]", "example-before-url-edit")
     page.fill("[name=url]", "https://inference.example.org")
     assert page.input_value("[name=token]") == ""
@@ -121,12 +126,20 @@ def smoke(lang, browser, shots):
     assert page.locator(".model img").count() == 0
     assert page.locator("[data-act=stop], [data-act=start]").count() == 0
     act("connection")
-    page.select_option("[name=controller]", "ssh")
+    assert page.is_checked("input[name=controller][value=api]")
+    page.check("input[name=controller][value=ssh]")
     page.select_option("[name=serviceType]", "user")
     page.fill("[name=target]", "spark-lab")
     act("findServices")
+    page.fill("[name=target]", "other-lab")
+    assert page.locator("[data-act=pickService]").count() == 0
+    page.fill("[name=target]", "spark-lab")
+    act("findServices")
     act("pickService")
+    assert page.locator("[data-act=save]").evaluate("el=>el.getBoundingClientRect().bottom<=innerHeight")
+    snap("link-service")
     act("save")
+    assert "vllm.service" in page.locator(".note").inner_text()
     act("start")
     page.locator("dialog button[value=yes]").click()
     act("restart")
@@ -135,6 +148,14 @@ def smoke(lang, browser, shots):
     act("scanFleet")
     assert page.locator(".serviceRow").count() == 2
     snap("services")
+    # A running external server on a managed port can be linked separately.
+    page.evaluate("window.fake.external = true")
+    act("pickProfile")
+    act("attach")
+    assert page.input_value("[name=url]") == ""
+    assert page.is_checked("[name=controller][value=ssh]")
+    assert page.input_value("[name=target]") == "spark-lab"
+    assert page.evaluate("fake.lib.profiles.length") == 2
     assert not errors, errors
     page.close()
 

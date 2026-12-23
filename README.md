@@ -45,7 +45,9 @@ An inference endpoint cannot bring itself back up once the server process has st
 
 - **Docker** supports named, persistent containers using official vLLM or NVIDIA vLLM images. Auto-removed containers are excluded.
 - **systemd** supports system and user services with a direct vLLM executable or the supported Python entry point. The current account must already have permission to control the unit. No automatic sudo.
-- **API-only** is useful when you have no host permissions. The client checks vLLM-specific responses and disables power controls until a controller is linked.
+- **API only** is an explicit choice when you have no host permissions. Select **Link service** later to add power controls. If Eclipse detects an external server on a managed port, the same button opens a separate profile with the host prefilled.
+
+![Linking an API to a service over SSH](assets/link-service.png)
 
 ![Eclipse service list](assets/services.png)
 
