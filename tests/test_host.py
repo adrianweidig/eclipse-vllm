@@ -89,13 +89,17 @@ class HostTest(unittest.TestCase):
     def test_cache_detection(self):
         with (
             tempfile.TemporaryDirectory() as tmp,
-            patch.object(host, "hub", return_value=Path(tmp)),
+            # Windows runners may expose the short (8.3) form of TEMP.
+            # Use a canonical fixture, just like the trusted Linux cache.
+            patch.object(host, "hub", return_value=Path(tmp).resolve()),
         ):
             parent = Path(tmp) / "models--team--example" / "snapshots" / "test"
             parent.mkdir(parents=True)
             (parent / "config.json").touch()
             (Path(tmp) / "models--incomplete--other").mkdir()
             self.assertEqual(host.inventory(), ["team/example"])
+            with patch.object(Path, "resolve", return_value=Path(tmp) / "elsewhere"):
+                self.assertEqual(host.inventory(), [])
 
     def test_metrics_and_unavailable_api(self):
         raw = 'vllm:num_requests_running{model_name="org/name"} 2\nvllm:num_requests_waiting 3\nvllm:kv_cache_usage_perc 0.125\n'
