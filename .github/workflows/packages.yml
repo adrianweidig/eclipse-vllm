@@ -57,7 +57,7 @@ jobs:
           test "$(dpkg-deb -f "${package[0]}" Architecture)" = amd64
           dpkg-deb -x "${package[0]}" "$RUNNER_TEMP/eclipse-deb"
           test -x "$RUNNER_TEMP/eclipse-deb/usr/bin/eclipse-vllm"
-          python3 -B -m unittest discover -s tests -p test_host.py
+          python3 -B -m unittest discover -s tests -p "test_*.py"
       - name: Check NSIS archive
         if: runner.os == 'Windows'
         run: |

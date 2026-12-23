@@ -32,9 +32,16 @@ Function EclipseOptions
   ${NSD_CreateDropList} 0 17u 100% 90u ""
   Pop $EclipseTargetBox
   ${NSD_CB_AddString} $EclipseTargetBox "Windows + WSL 2"
+  ${NSD_CB_AddString} $EclipseTargetBox "RTX Spark N1X  /  ASUS ProArt"
   ${NSD_CB_AddString} $EclipseTargetBox "SSH  /  DGX Spark  /  Linux"
   ${NSD_CB_AddString} $EclipseTargetBox "vLLM API  +  Docker / systemd"
-  ${NSD_CB_SelectString} $EclipseTargetBox "Windows + WSL 2"
+  ReadRegStr $1 HKLM "HARDWARE\DESCRIPTION\System\CentralProcessor\0" "ProcessorNameString"
+  StrCpy $2 $1 20
+  ${If} $2 == "NVIDIA RTX Spark N1X"
+    ${NSD_CB_SelectString} $EclipseTargetBox "RTX Spark N1X  /  ASUS ProArt"
+  ${Else}
+    ${NSD_CB_SelectString} $EclipseTargetBox "Windows + WSL 2"
+  ${EndIf}
   ${NSD_CreateLabel} 0 47u 100% 12u "Setup assistant  /  Setup-Assistent"
   Pop $0
   ${NSD_CreateDropList} 0 62u 100% 90u ""
@@ -57,6 +64,8 @@ Function EclipseSelection
   ${NSD_GetText} $EclipseTargetBox $0
   ${If} $0 == "SSH  /  DGX Spark  /  Linux"
     StrCpy $EclipseTarget "ssh"
+  ${ElseIf} $0 == "RTX Spark N1X  /  ASUS ProArt"
+    StrCpy $EclipseTarget "spark"
   ${ElseIf} $0 == "vLLM API  +  Docker / systemd"
     StrCpy $EclipseTarget "endpoint"
   ${EndIf}

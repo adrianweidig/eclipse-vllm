@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.0
+
+One public application now covers both standard vLLM hosts and an optional Windows RTX Spark N1X profile.
+
+- Detect N1X during Windows setup. Attach a compatible supervisor or prepare pinned ARM64 vLLM workers in a WSL user's home.
+- Configure Qwen 4 NVFP4, Mistral 5 Nano MXFP4 and NVIDIA Decision NVFP4. Pair either chat model with Decision, pause for gaming or keep a manual stop in effect.
+- Preview memory needs and adjust context, SSD embedding offload, vision, decoding and concurrency. Measure first visible text and total response time in a chat trial.
+- Read live Windows GPU segments, RAM, clocks, temperature and power state. Customize bar density, transparency, screen and visible controls. Import legacy bar preferences without importing credentials.
+- Keep supervisor-managed chat and Decision workers out of the generic existing-service controls.
+- Qwen's standalone recipe uses a pinned, hash-verified processor. See [runtime requirements](docs/spark-runtime.md) and [security](SECURITY.md) before preparation.
+
+First use creates a per-user profile file or extends it on save. Older versions do not understand the N1X profile or its display settings. Stop standalone workers with a compatible version before removing the profile or uninstalling.
+
 ## 0.1.0
 
 First public desktop release.

@@ -69,6 +69,14 @@ class HostTest(unittest.TestCase):
         with patch.object(host, "docker", return_value=(0, f"{CID} running other")):
             self.assertEqual(host.owned(PROFILE), (None, "foreign"))
 
+    def test_spark_services_are_managed_only_through_their_profile(self):
+        tagged = f"{CID} /test-llm vllm/vllm-openai:v0.35.0 running false paired"
+        with patch.object(host, "docker", return_value=(0, tagged)) as docker:
+            with self.assertRaises(host.Failure):
+                host.existing(ATTACHED, "stop")
+            self.assertIn("eclipse-vllm.spark", docker.call_args.args[3])
+            self.assertEqual(docker.call_count, 1)
+
     def test_systemd_checks_target_and_executable(self):
         unit = {"service": "lab-vllm.service", "serviceType": "user"}
         report = "Id=lab-vllm.service\nLoadState=loaded\nActiveState=active\nExecStart={ path=/opt/bin/vllm ; argv[]=vllm serve org/model ; }"

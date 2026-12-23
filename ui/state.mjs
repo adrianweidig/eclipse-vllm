@@ -12,6 +12,7 @@ export function blankLibrary(language) {
     active: '',
     profiles: [],
     bar: false,
+    sparkBar: { compact: true, minimized: false, transparency: 10, hidden: [] },
   }
 }
 export function localKind(os) {
@@ -21,7 +22,8 @@ export function blankProfile(kind, id) {
   return {
     id,
     kind,
-    name: { wsl: 'WSL 2', linux: 'Linux', ssh: 'DGX Spark', endpoint: 'vLLM' }[kind],
+    name: { wsl: 'WSL 2', linux: 'Linux', ssh: 'DGX Spark', endpoint: 'vLLM', spark: 'RTX Spark N1X' }[kind],
+    ...(kind === 'spark' ? { sparkMode: 'standalone' } : {}),
     target: '',
     controller: null,
     service: '',
@@ -51,6 +53,7 @@ export function escape(text) {
   )
 }
 export function canControl(p, status) {
+  if (p?.kind === 'spark') return ''
   if (!p || !status || status.error || status.serviceError || status.container === 'foreign') return ''
   if (p.kind === 'endpoint') {
     if (!p.controller || !p.service) return ''
@@ -64,6 +67,8 @@ export function barWidth(lib) {
   return 482 + (lib.showGpu ? 81 : 0) + (lib.showLoad ? 96 : 0) + (lib.profiles.length > 1 ? 37 : 0)
 }
 export function promptTarget(p) {
+  if (p.kind === 'spark')
+    return p.sparkMode === 'supervisor' ? 'RTX Spark N1X · Supervisor' : 'RTX Spark N1X · ' + p.target
   return p.kind === 'endpoint'
     ? p.url
     : p.kind === 'ssh'

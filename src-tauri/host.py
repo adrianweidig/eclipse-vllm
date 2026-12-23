@@ -323,7 +323,11 @@ def container_info(name):
         "container",
         "inspect",
         "--format",
-        "{{.Id}} {{.Name}} {{.Config.Image}} {{.State.Status}} {{.HostConfig.AutoRemove}}",
+        # A Spark runtime owns its chat/Decision pair and manual-off state.
+        # Never offer either worker as a separate generic power switch.
+        '{{.Id}} {{.Name}} {{.Config.Image}} {{.State.Status}} {{.HostConfig.AutoRemove}}'
+        '{{with .Config.Labels}}{{if or (index . "io.github.adrianweidig.eclipse-vllm.spark") '
+        '(index . "local.asus-qwen4.owner")}} paired{{end}}{{end}}',
         name,
     )
     parts = line.split()

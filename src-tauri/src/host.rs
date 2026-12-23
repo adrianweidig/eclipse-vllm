@@ -62,6 +62,7 @@ pub fn bounded(mut cmd: Command, input: Vec<u8>, seconds: u64) -> Result<(bool, 
 
 fn command(p: &Profile) -> Result<Command> {
     let mut cmd = match p.transport() {
+        Kind::Spark => return Err("spark_profile".into()),
         Kind::Endpoint => return Err("read_only".into()),
         Kind::Linux => system("/usr/bin/python3"),
         Kind::Wsl => {

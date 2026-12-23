@@ -9,14 +9,18 @@ npm run dev
 
 ## Check a change
 
+The ignored `installed_pair_trials` test is optional. It sends a fixed classification and a short chat prompt only to a currently running local supervisor pair. It fails if the pair is unavailable and never starts or switches models. Run it explicitly with `cargo test --manifest-path src-tauri/Cargo.toml --locked installed_pair_trials -- --ignored --nocapture` when you want to exercise the live integrations.
+
 ```sh
 npm run check
-python -B -m unittest discover -s tests -p test_host.py
+python -B -m unittest discover -s tests -p "test_*.py"
 cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
 cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 ```
 
-The host tests use mocks. The Rust API tests use a temporary loopback HTTP server. The optional CLI account test is ignored by default. To run the interface smoke test, install Playwright for Python with Chromium in an isolated environment, then run `python tests/ui_smoke.py`. The test only uses synthetic IPC responses. Pass `--screenshots` to refresh the public previews and review the images.
+The host tests use mocks. The Rust API tests use a temporary loopback HTTP server. The optional CLI account, N1X telemetry, installed supervisor and WSL integration tests are ignored by default. On suitable Windows hardware, select each explicitly by its test name. The WSL probe requires `ECLIPSE_SMOKE_WSL` set to the distribution name and a working local Docker engine. It uses a temporary Linux home.
+
+For the interface tests, install Playwright for Python with Chromium in an isolated environment. Run `python tests/ui_smoke.py` and `python tests/spark_ui.py`. Both use synthetic IPC responses. Pass `--screenshots` to refresh the previews. The Spark test also accepts a staging directory for English and German captures. Review images before publishing them.
 
 ## Build a package
 

@@ -12,6 +12,8 @@ import {
   versionTag,
 } from './state.mjs'
 import { icon as i } from './icons.mjs'
+import { isSpark, stripWidth, family, Q } from './spark.mjs'
+import { createSpark, sparkError } from './spark-controls.mjs'
 
 const $ = (sel) => document.querySelector(sel)
 const root = $('#app'),
@@ -45,6 +47,9 @@ const text = (name) =>
     overview: t('Overview', 'Übersicht'),
     connection: t('Connection', 'Verbindung'),
     runtime: t('Model & memory', 'Modell & Speicher'),
+    models: t('Models & memory', 'Modelle & Speicher'),
+    trial: t('Quick test', 'Kurztest'),
+    access: t('API access', 'API-Zugang'),
     assistant: t('Setup assistant', 'Setup-Assistent'),
     appearance: t('Control bar', 'Modellleiste'),
   })[name]
@@ -162,7 +167,19 @@ function explain(code) {
       'Ein benötigtes Programm fehlt. Installation prüfen.',
     ),
   }
-  return messages[code] || String(code).slice(0, 200)
+  if (isSpark(current())) {
+    if (code === 'auth')
+      return t(
+        'Could not verify the local service or user. Check the original installation.',
+        'Lokaler Dienst oder Benutzer konnte nicht bestätigt werden. Installation prüfen.',
+      )
+    if (code === 'network')
+      return t(
+        'Local supervisor unavailable. Check its status.',
+        'Lokaler Supervisor nicht erreichbar. Status prüfen.',
+      )
+  }
+  return sparkError(code, t) || (Object.hasOwn(messages, code) ? messages[code] : String(code).slice(0, 200))
 }
 function choose(title, body, ok, danger = false) {
   dialog.innerHTML = `<h2>${e(title)}</h2><p>${e(body)}</p><form method="dialog" class="actions">
@@ -209,7 +226,8 @@ function welcome() {
       t('Link an API to a Docker or systemd service.', 'API mit Docker oder systemd verbinden.'),
     ],
   ]
-  return `<section class="welcome">
+  const showSpark = env.os === 'windows' && !lib.profiles.some(isSpark)
+  return `<section class="welcome ${showSpark ? 'withSpark' : ''}">
     <div class="hero"><span class="eyebrow">${t('GET STARTED', 'EINRICHTUNG')} &nbsp; / &nbsp; ECLIPSE ${e(env.version)}</span>
       <h1>${t('Where does your<br>vLLM server run?', 'Wo läuft dein<br>vLLM-Server?')}</h1>
       <p>${t('Choose a connection for your first profile.<br>You can change it or add more later.', 'Wähle die Verbindung für dein erstes Profil.<br>Weitere Ziele kannst du später hinzufügen.')}</p>
@@ -226,6 +244,13 @@ function welcome() {
       <strong>${title}</strong><span>${desc}</span></button>`,
       )
       .join('')}</div>
+    ${
+      showSpark
+        ? `<button type="button" class="spWelcome ${startKind === 'spark' ? 'selected' : ''}" data-act="pick" data-value="spark" aria-pressed="${startKind === 'spark'}">
+       <span class="spChip">${i('chip', 22)}</span><strong>RTX Spark N1X</strong><span>${t('Qwen 4, Mistral 5 Nano and Decision', 'Qwen 4, Mistral 5 Nano und Decision')}</span>
+       <small>${env.sparkInstalled ? t('Local setup found', 'Installation erkannt') : spark.device.n1x ? t('N1X detected', 'N1X erkannt') : 'ASUS ProArt'}</small>${i(startKind === 'spark' ? 'check' : 'next')}</button>`
+        : ''
+    }
     <footer><span class="muted small">${i('spark')} ${t('Optional setup with Codex or Claude Code', 'Optional mit Codex oder Claude Code einrichten')}</span>
     <div class="actions">${active() ? button('overview', t('Cancel', 'Abbrechen'), '', 'flat') : ''}${button('continue', t('Continue', 'Weiter'), 'right', 'primary reverse')}</div></footer>
   </section>`
@@ -240,7 +265,13 @@ function sidebar() {
     ['overview', 'dash'],
     ['services', 'power'],
     ['connection', 'server'],
-    ['runtime', 'cube'],
+    ...(isSpark(p)
+      ? [
+          ['models', 'cube'],
+          ['trial', 'terminal'],
+          ['access', 'key'],
+        ]
+      : [['runtime', 'cube']]),
     ['assistant', 'spark'],
     ['appearance', 'tune'],
   ]
@@ -259,7 +290,9 @@ function sidebar() {
           text(name),
           ico,
           view === name ? 'active' : 'flat',
-          fresh && ['overview', 'appearance', 'services'].includes(name) ? 'disabled' : '',
+          fresh && ['overview', 'appearance', 'services', 'models', 'trial', 'access'].includes(name)
+            ? 'disabled'
+            : '',
         ),
       )
       .join('')}</nav>
@@ -495,7 +528,9 @@ async function scanFleet() {
         const token = secret?.url === p.url ? secret.token : ''
         let data
         try {
-          data = await invoke('operate', { profile: p, action: 'probe', token })
+          data = isSpark(p)
+            ? await spark.call(p, 'probe')
+            : await invoke('operate', { profile: p, action: 'probe', token })
         } catch (error) {
           data = { state: 'offline', error: String(error) }
         }
@@ -513,6 +548,7 @@ async function scanFleet() {
 }
 
 function connection() {
+  if (isSpark(current())) return spark.show('connect')
   const p = current(),
     kinds = [
       [localKind(env.os), env.os === 'windows' ? 'Windows · WSL 2' : 'Linux · Docker'],
@@ -612,6 +648,7 @@ function assistantView() {
     ${button('setup', cli + t(' setup', ' starten'), 'spark', 'primary', login?.signedIn ? '' : 'disabled')}</div></footer>`
 }
 function appearance() {
+  if (isSpark(active())) return spark.show('appearance')
   const tick = (id, label, desc) =>
     `<label class="toggle"><div><strong>${label}</strong><small>${desc}</small></div><input type="checkbox" name="${id}" ${lib[id] ? 'checked' : ''}></label>`
   return `${subtitle(text('appearance'), t('Drag the Eclipse logo to move the bar. Your preferred screen is remembered.', 'Am Eclipse-Logo ziehen, um die Leiste zu bewegen. Der bevorzugte Bildschirm bleibt gespeichert.'))}
@@ -623,6 +660,7 @@ function appearance() {
     </form><footer>${button('center', t('Center', 'Zentrieren'), 'desktop', 'flat')}${button('bar', t('Show control bar', 'Leiste anzeigen'), 'bar', 'primary')}</footer>`
 }
 function compact() {
+  if (isSpark(active())) return spark.show('strip')
   const p = active(),
     r = report || {},
     action = canControl(p, r)
@@ -639,18 +677,58 @@ function compact() {
 let draftKey,
   keyOrigin = '',
   agentBrief = ''
-const place = () =>
+const place = (hidden = false) =>
   invoke('layout', {
     bar: view === 'bar',
     monitor: lib.monitor,
     position: lib.position,
     pinned: lib.pinned,
-    width: barWidth(lib),
+    width: isSpark(active()) ? stripWidth(lib) : barWidth(lib),
+    transparency: isSpark(active()) ? lib.sparkBar.transparency : 0,
+    hidden,
   })
 const save = (next) =>
   invoke('save_library', { library: next }).then(() => {
     lib = next
   })
+const spark = createSpark({
+  t,
+  invoke,
+  save,
+  say,
+  choose,
+  inspect,
+  go,
+  render,
+  place,
+  fail,
+  snapshot: () => ({
+    p: current(),
+    active: active(),
+    view,
+    t,
+    lib,
+    info,
+    env,
+    detected,
+    report,
+    mark,
+    field,
+    formFooter,
+    notice,
+    datalist,
+    select,
+    button,
+    explain,
+  }),
+})
+let importOnce = true
+function newDraft(kind) {
+  const next = blankProfile(kind, crypto.randomUUID())
+  if (kind === 'spark' && env.sparkInstalled) next.sparkMode = 'supervisor'
+  importOnce = true
+  return next
+}
 async function displayInfo() {
   const data = await invoke('screens')
   const fingerprint = JSON.stringify(data.list)
@@ -658,7 +736,8 @@ async function displayInfo() {
   lastTopology = fingerprint
   info = data
   if (changed && !dragging) {
-    await place()
+    await place(info.visible === false)
+    spark.refreshTray()
     if (view === 'appearance') render()
   }
 }
@@ -671,7 +750,10 @@ function render() {
   }
   const page = {
     welcome,
-    overview,
+    overview: isSpark(active()) ? () => spark.show('dashboard') : overview,
+    models: () => spark.show('editor'),
+    trial: () => spark.show('trialView'),
+    access: () => spark.show('access'),
     services: servicesPanel,
     connection,
     runtime,
@@ -695,12 +777,31 @@ function render() {
   }
 }
 function refreshView() {
-  if (['overview', 'bar'].includes(view) && !dialog.open && !dragging) render()
+  if (dialog.open || dragging) return
+  if (isSpark(active())) {
+    if (['overview', 'bar', 'models', 'access', 'trial'].includes(view)) {
+      if (view === 'trial' && (document.activeElement?.tagName === 'TEXTAREA' || spark.pending === 'trial'))
+        return
+      if (view !== 'bar' && ['INPUT', 'SELECT'].includes(document.activeElement?.tagName)) return
+      const top = $('main')?.scrollTop
+      const selected = document.activeElement?.closest('button[data-act]')
+      const key = selected?.dataset
+      render()
+      if (top && $('main')) $('main').scrollTop = top
+      if (key) {
+        const old = [...root.querySelectorAll('button[data-act]')].find((b) =>
+          ['act', 'value', 'field'].every((k) => key[k] === b.dataset[k]),
+        )
+        old?.focus({ preventScroll: true })
+      }
+    }
+  } else if (['overview', 'bar'].includes(view)) render()
 }
 function collect() {
   const form = $('#settings')
   if (!form || !draft) return true
   if (!form.reportValidity()) return false
+  if ($('#spImport')) importOnce = $('#spImport').checked
   for (const field of form.elements) {
     if (!field.name || field.disabled || field.name === 'controller') continue
     if (field.name === 'token') {
@@ -731,7 +832,10 @@ function resetDraft() {
 async function go(next) {
   const wasBar = view === 'bar'
   if (next === 'welcome') {
-    startKind = localKind(env.os) || 'ssh'
+    startKind =
+      !lib.profiles.some(isSpark) && env.os === 'windows' && (env.sparkInstalled || spark.device.n1x)
+        ? 'spark'
+        : localKind(env.os) || 'ssh'
     resetDraft()
   }
   if (['runtime', 'assistant', 'connection'].includes(next)) {
@@ -757,10 +861,19 @@ async function inspect(full = false) {
   if (!p || busy || (!full && checking)) return
   const serial = ++request
   checking = true
-  if (full) refreshView()
+  if (full && !isSpark(p)) refreshView()
   const key = sessionKeys.get(p.id)
   const token = p.kind === 'endpoint' && key?.url === p.url ? key.token : ''
   try {
+    if (isSpark(p)) {
+      const [data] = await Promise.all([spark.call(p, full ? 'info' : 'probe'), spark.detect()])
+      if (serial !== request) return
+      if (!data?.state) throw 'protocol'
+      const first = !report
+      report = data
+      if (first && view !== 'trial') spark.select(family(data.variant) || Q)
+      return
+    }
     const data = await invoke('operate', { profile: p, action: full ? 'discover' : 'probe', token })
     if (serial !== request) return
     if (
@@ -780,19 +893,29 @@ async function inspect(full = false) {
   } finally {
     if (serial === request) {
       checking = false
+      if (isSpark(p)) {
+        spark.refreshTray()
+        spark.renew()
+      }
       refreshView()
     }
   }
 }
 async function activate(id) {
-  if (busy) return
+  if (busy || spark.pending) {
+    render()
+    return say(t('Wait for the current operation.', 'Aktuellen Vorgang abwarten.'))
+  }
   if (!lib.profiles.some((p) => p.id === id)) return
+  spark.reset()
   await save({ ...lib, active: id })
   report = null
   checking = false
   request++
   resetDraft()
   if (view !== 'bar') view = 'overview'
+  else await place()
+  spark.refreshTray()
   render()
   await inspect(true)
 }
@@ -800,6 +923,16 @@ async function storeProfile() {
   if (!collect() || !draft) return
   if (draft.controller && !draft.service) throw 'service'
   const old = lib.profiles.find((p) => p.id === draft.id)
+  if (spark.pending) throw 'busy'
+  if (
+    isSpark(old) &&
+    (old.sparkMode !== draft.sparkMode || old.target !== draft.target) &&
+    (!report || report.error || report.desired === 'on' || report.preparing)
+  )
+    throw t(
+      'Stop the previous service before changing hosts.',
+      'Vor dem Wechsel den bisherigen Dienst stoppen.',
+    )
   if (
     old &&
     old.kind !== 'endpoint' &&
@@ -818,8 +951,11 @@ async function storeProfile() {
     draft.url = ''
     sessionKeys.delete(draft.id)
   }
-  const next = upsert(lib, draft)
+  let next = upsert(lib, draft)
+  if (!old && draft.sparkMode === 'supervisor' && importOnce) next = await spark.adopt(next)
   await save(next)
+  spark.reset()
+  spark.refreshTray()
   if (draftKey && draft.url && draft.url === keyOrigin)
     sessionKeys.set(draft.id, { url: draft.url, token: draftKey })
   resetDraft()
@@ -903,13 +1039,16 @@ async function handle(action, button) {
   if (!action || !button || button.disabled || dialog.open) return
   if (busy && !['minimize', 'language'].includes(action))
     return say(t('Wait for the current operation.', 'Aktuellen Vorgang abwarten.'))
+  if (action.startsWith('sp-')) return spark.handle(action.slice(3), button)
   switch (action) {
     case 'language':
       if (!collect()) return
       lib.language = lib.language === 'en' ? 'de' : 'en'
       if (active() && !broken) await save(lib)
+      spark.refreshTray()
       return render()
     case 'minimize':
+      if (isSpark(active()) && spark.tray) return win.hide().catch(() => win.minimize())
       return win.minimize()
     case 'quit':
       return invoke('quit')
@@ -934,7 +1073,7 @@ async function handle(action, button) {
     }
     case 'continue':
       resetDraft()
-      draft = blankProfile(startKind, crypto.randomUUID())
+      draft = newDraft(startKind)
       return go('connection')
     case 'back':
     case 'add':
@@ -945,7 +1084,8 @@ async function handle(action, button) {
       if (!draft) return
       detected = await invoke('targets')
       if (view === 'connection' && draft && button.isConnected && $('[name=target]')) {
-        const entries = (draft.controller || draft.kind) === 'wsl' ? detected.distros : detected.aliases
+        const entries =
+          isSpark(draft) || (draft.controller || draft.kind) === 'wsl' ? detected.distros : detected.aliases
         if (entries.length === 1 && !$('[name=target]').value) {
           $('[name=target]').value = entries[0]
           $('[name=target]').dispatchEvent(new Event('input', { bubbles: true }))
@@ -962,6 +1102,12 @@ async function handle(action, button) {
       }
       return
     case 'delete':
+      if (spark.pending) throw 'busy'
+      if (
+        active()?.sparkMode === 'standalone' &&
+        (!report || report.error || report.desired === 'on' || report.preparing)
+      )
+        throw t('Stop the local service first.', 'Lokalen Dienst zuerst stoppen.')
       if (active().kind !== 'endpoint' && canControl(active(), report) === 'stop')
         throw t('Stop this managed container first.', 'Verwalteten Container zuerst stoppen.')
       if (
@@ -979,6 +1125,8 @@ async function handle(action, button) {
         const id = lib.active
         await save({ ...lib, profiles, active: profiles[0]?.id || '' })
         sessionKeys.delete(id)
+        spark.reset()
+        spark.refreshTray()
         report = null
         checking = false
         request++
@@ -1068,6 +1216,11 @@ async function handle(action, button) {
       return activate(
         lib.profiles[(lib.profiles.findIndex((p) => p.id === lib.active) + 1) % lib.profiles.length].id,
       )
+    case 'trial':
+      if (!['models', 'trial'].includes(view) && report?.variant) spark.select(family(report.variant))
+      return go('trial')
+    case 'models':
+    case 'access':
     case 'services':
     case 'bar':
     case 'overview':
@@ -1090,6 +1243,7 @@ root.addEventListener('submit', (ev) => {
   storeProfile().catch(fail)
 })
 root.addEventListener('input', (ev) => {
+  spark.input(ev.target)
   if (ev.target.name === 'target' && draft?.controller) {
     foundServices = []
     draft.service = ''
@@ -1144,6 +1298,7 @@ root.addEventListener('change', (ev) => {
     foundServices = []
     render()
   }
+  if (f.dataset.pref) return spark.preference(f).catch(fail)
   if (f.form?.id === 'appearance')
     save({ ...lib, [f.name]: f.type === 'checkbox' ? f.checked : f.value }).catch(fail)
 })
@@ -1162,6 +1317,7 @@ root.addEventListener('mousedown', async (ev) => {
       last = signature
       if (stable >= 3 && n > 4 && here.monitor && view === 'bar') {
         await save({ ...lib, monitor: here.monitor, position: here.position })
+        spark.refreshTray()
         await place()
         break
       }
@@ -1175,22 +1331,46 @@ root.addEventListener('mousedown', async (ev) => {
 async function init() {
   env = await invoke('read_library')
   lib = env.library || lib
-  startKind = localKind(env.os) || 'ssh'
+  lib.sparkBar ||= blankLibrary(lib.language).sparkBar
+  await spark.listen()
+  if (!active() && env.os === 'windows') await spark.detect()
+  startKind =
+    env.os === 'windows' && (env.sparkInstalled || spark.device.n1x) ? 'spark' : localKind(env.os) || 'ssh'
   view = active() ? (lib.bar ? 'bar' : 'overview') : 'welcome'
-  if (!active() && env.target && ['ssh', localKind(env.os), 'endpoint'].includes(env.target)) {
+  if (
+    !active() &&
+    env.target &&
+    ['ssh', localKind(env.os), 'endpoint', ...(env.os === 'windows' ? ['spark'] : [])].includes(env.target)
+  ) {
     if (env.language) lib.language = env.language === '1031' ? 'de' : 'en'
     assistant = env.assistant || 'codex'
     startKind = env.target
-    draft = blankProfile(startKind, crypto.randomUUID())
+    draft = newDraft(startKind)
     view = env.assistant && startKind === 'wsl' ? 'assistant' : 'connection'
   }
   await displayInfo()
+  const requested = env.profilesRequested || spark.profilesRequested
+  if (requested && active()) view = isSpark(active()) ? 'models' : 'overview'
   render()
-  await place()
+  await spark.refreshTray()
+  await place(!requested && env.startup && isSpark(active()) && lib.sparkBar.minimized && spark.tray)
   if (active()) inspect(true)
+  let last = Date.now()
   setInterval(() => {
-    if (!checking && !busy && active() && ['overview', 'bar'].includes(view)) inspect()
-  }, 10000)
+    const n1x = isSpark(active())
+    const interval = n1x
+      ? info.visible === false
+        ? 8000
+        : active().sparkMode === 'standalone'
+          ? 4500
+          : 2500
+      : 10000
+    if (Date.now() - last < interval) return
+    if (!checking && !busy && active() && (n1x || ['overview', 'bar'].includes(view))) {
+      last = Date.now()
+      inspect()
+    }
+  }, 500)
   setInterval(() => displayInfo().catch(() => {}), 2200)
 }
 init().catch(async (err) => {

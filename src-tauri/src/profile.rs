@@ -13,6 +13,36 @@ pub enum Kind {
     Wsl,
     Linux,
     Ssh,
+    Spark,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SparkMode {
+    Standalone,
+    Supervisor,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SparkBar {
+    pub compact: bool,
+    pub minimized: bool,
+    pub transparency: u8,
+    pub hidden: Vec<String>,
+}
+
+impl SparkBar {
+    fn valid(&self) -> bool {
+        self.transparency <= 75
+            && self.hidden.len() <= 6
+            && self.hidden.iter().all(|key| {
+                matches!(
+                    key.as_str(),
+                    "qwen4" | "mistral-5-nano" | "nemotron-decision" | "vram" | "shared" | "ram"
+                )
+            })
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -21,6 +51,8 @@ pub struct Profile {
     pub id: String,
     pub name: String,
     pub kind: Kind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spark_mode: Option<SparkMode>,
     #[serde(default)]
     pub controller: Option<Kind>,
     #[serde(default)]
@@ -51,6 +83,8 @@ pub struct Library {
     pub monitor: String,
     pub position: f64,
     pub bar: bool,
+    #[serde(default)]
+    pub spark_bar: SparkBar,
 }
 
 pub fn atom(s: &str, max: usize) -> bool {
@@ -126,9 +160,24 @@ impl Profile {
         if self.kind == Kind::Endpoint {
             endpoint(&self.url)?;
         }
+        if self.kind == Kind::Spark {
+            if !self.url.is_empty()
+                || !self.model.is_empty()
+                || self.port != 8000
+                || !match self.spark_mode {
+                    Some(SparkMode::Supervisor) => self.target.is_empty(),
+                    Some(SparkMode::Standalone) => atom(&self.target, 96),
+                    None => false,
+                }
+            {
+                return Err("spark_profile".into());
+            }
+        } else if self.spark_mode.is_some() {
+            return Err("spark_profile".into());
+        }
         if let Some(ctrl) = self.controller {
             if self.kind != Kind::Endpoint
-                || ctrl == Kind::Endpoint
+                || matches!(ctrl, Kind::Endpoint | Kind::Spark)
                 || !matches!(self.service_type.as_str(), "docker" | "system" | "user")
                 || (!self.service.is_empty() && !atom(&self.service, 128))
             {
@@ -174,6 +223,16 @@ impl Profile {
 
 impl Library {
     fn validate(&self) -> Result<()> {
+        if !self.spark_bar.valid()
+            || self
+                .profiles
+                .iter()
+                .filter(|p| p.kind == Kind::Spark)
+                .count()
+                > 1
+        {
+            return Err("spark_profile".into());
+        }
         if self.profiles.len() > 32
             || !matches!(self.language.as_str(), "en" | "de")
             || self.monitor.len() > 180
@@ -240,6 +299,7 @@ mod tests {
             monitor: String::new(),
             position: 0.5,
             bar: false,
+            spark_bar: SparkBar::default(),
         };
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("profiles.json");

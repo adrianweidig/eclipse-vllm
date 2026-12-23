@@ -6,6 +6,7 @@ Eclipse has two independent paths. The API reports what a server is serving. A c
 
 | Profile | Desktop requirement | Host requirement |
 | --- | --- | --- |
+| [RTX Spark N1X](spark-runtime.md) | Windows ARM64 on the 128 GB variant | Compatible Windows supervisor or ARM64 WSL 2 with local Docker, Python 3.10+ and NVIDIA GPU access |
 | WSL 2 | Windows with wsl.exe | Linux distribution with /usr/bin/python3, Docker's default context, NVIDIA GPU access |
 | Linux | Linux desktop | Same requirements on the local Linux machine |
 | SSH | OpenSSH client on the desktop | Linux with /usr/bin/python3, key-based SSH and the selected service manager |
@@ -16,6 +17,8 @@ For managed model launches, use a current Linux distribution with Python 3.9 or 
 A multi-architecture image can still lack the correct GPU kernels. Check the exact model and device combination. macOS is a client for remote inference. CPU-only, Apple Silicon GPU, AMD GPU and non-vLLM inference engines are outside the managed launcher's scope.
 
 ## First connection
+
+On an N1X laptop, the installer suggests **RTX Spark N1X**. Use **+** in Eclipse to add it alongside existing connections. A profile stores one backend choice. The existing Windows supervisor reads its own models and credentials. A fresh WSL installation uses a private cache and requires a separate preparation step. See [the full guide](spark-runtime.md) for the differences and disk requirements.
 
 **Windows installer** asks about WSL, SSH or an existing API and an optional CLI. The selections prefill the first run when launching from the final installer page. Silent installation never opens an agent session. Existing profiles take precedence. All desktop builds expose the same choices in the app, where supported by the OS.
 
@@ -44,6 +47,8 @@ Systemd discovery filters unit file names containing `vllm` and verifies the dir
 The app cannot prove that a gateway points to the unit you selected. Verify the host, service name and URL displayed in the confirmation. The **Services** page checks configured profiles in pairs on request. Only the active profile is polled in the overview and compact bar.
 
 ## Launch a new model
+
+![Standard vLLM model dashboard](../assets/dashboard.png)
 
 Choose a Linux, WSL or SSH profile for a Docker-managed instance. Save and check the connection, then select **Model & memory**.
 

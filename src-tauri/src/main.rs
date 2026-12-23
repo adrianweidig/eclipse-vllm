@@ -5,6 +5,8 @@ mod assistant;
 mod desktop;
 mod host;
 mod profile;
+mod spark;
+mod supervisor;
 
 use assistant::{Action, Assistant};
 use profile::{Kind, Library, Profile, Result};
@@ -34,7 +36,10 @@ fn read_library(app: AppHandle) -> Result<Value> {
     };
     Ok(
         json!({"library":data,"os":std::env::consts::OS,"arch":std::env::consts::ARCH,"version":env!("CARGO_PKG_VERSION"),
-              "target":flag("--target=",&["ssh","wsl","endpoint"]),
+              "target":flag("--target=",&["ssh","wsl","endpoint","spark"]),
+              "sparkInstalled":supervisor::installed(),
+              "profilesRequested":args.iter().any(|a| a=="--profiles"),
+              "startup":args.iter().any(|a| a=="--startup"),
               "assistant":flag("--assistant=",&["claude","codex"]),
               "language":flag("--language=",&["1031","1033"])}),
     )
@@ -130,7 +135,12 @@ fn main() {
                 }
                 Err(std::fs::TryLockError::WouldBlock) => {
                     // A fixed, empty signal carries no arguments or commands.
-                    let _ = std::fs::create_dir(root.join("show.request"));
+                    let signal = if std::env::args_os().skip(1).any(|s| s == "--profiles") {
+                        "profiles.request"
+                    } else {
+                        "show.request"
+                    };
+                    let _ = std::fs::create_dir(root.join(signal));
                     app.handle().exit(0);
                     return Ok(());
                 }
@@ -151,6 +161,11 @@ fn main() {
             assistant_open,
             desktop::layout,
             desktop::screens,
+            desktop::device_info,
+            desktop::tray_update,
+            desktop::load_power,
+            spark::spark_preferences,
+            spark::spark_operation,
             quit
         ])
         .run(tauri::generate_context!())

@@ -31,7 +31,7 @@ jobs:
       - run: rustup default stable
       - run: npm ci --ignore-scripts
       - run: npm audit --audit-level=high
-      - run: python -B -m unittest discover -s tests -p test_host.py
+      - run: python -B -m unittest discover -s tests -p "test_*.py"
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
       - run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
       - run: npm run check
