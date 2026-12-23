@@ -132,21 +132,9 @@ pub fn layout(
     position: f64,
     pinned: bool,
     width: u32,
-    transparency: Option<u8>,
     hidden: Option<bool>,
     compact: Option<bool>,
 ) -> Result<()> {
-    #[cfg(windows)]
-    windows::opacity(
-        &window,
-        if bar {
-            transparency.unwrap_or_default().min(75)
-        } else {
-            0
-        },
-    );
-    #[cfg(not(windows))]
-    let _ = transparency;
     let hide = hidden.unwrap_or_default() && window.app_handle().tray_by_id(TRAY).is_some();
     if hide {
         window.hide().map_err(|_| "display")?;

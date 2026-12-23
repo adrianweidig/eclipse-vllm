@@ -618,6 +618,13 @@ button.spCardName:hover:enabled {
 }
 
 /* Compact desktop, including the minimum-width display fallback. */
+:root.glassBar {
+  color-scheme: normal;
+  background: transparent;
+}
+:root.glassBar #app {
+  color-scheme: dark;
+}
 .spStrip {
   display: flex;
   flex: 1;

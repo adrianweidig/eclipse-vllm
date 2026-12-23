@@ -1,9 +1,7 @@
 //! Windows-only desktop integration. No shell, WMI or external executables.
 use serde_json::{json, Value};
-use std::ffi::c_void;
 use std::mem::size_of;
 use std::ptr::null;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver, RecvTimeoutError, SyncSender};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
@@ -22,9 +20,6 @@ struct DisplayDevice {
 
 #[link(name = "user32")]
 extern "system" {
-    fn GetWindowLongW(window: *mut c_void, index: i32) -> i32;
-    fn SetWindowLongW(window: *mut c_void, index: i32, value: i32) -> i32;
-    fn SetLayeredWindowAttributes(window: *mut c_void, key: u32, alpha: u8, flags: u32) -> i32;
     fn EnumDisplayDevicesW(
         name: *const u16,
         index: u32,
@@ -44,34 +39,6 @@ extern "system" {
         output: *mut u8,
         output_size: u32,
     ) -> i32;
-}
-
-/// Apply the opacity to the entire native webview, including the window chrome.
-pub fn opacity(window: &tauri::WebviewWindow, transparency: u8) {
-    const EX_STYLE: i32 = -20;
-    const LAYERED: i32 = 0x80000;
-    const ALPHA: u32 = 2;
-    // Eclipse owns a single window. Never remove a style set by the OS or WebView2.
-    static ADDED: AtomicBool = AtomicBool::new(false);
-    let Ok(handle) = window.hwnd() else {
-        return;
-    };
-    let alpha = ((u16::from(100 - transparency.min(75)) * 255 + 50) / 100) as u8;
-    // SAFETY: this is the current webview's HWND. GWL_EXSTYLE is always a 32-bit LONG.
-    unsafe {
-        let style = GetWindowLongW(handle.0, EX_STYLE);
-        if style & LAYERED == 0 {
-            if alpha == 255 {
-                return;
-            }
-            SetWindowLongW(handle.0, EX_STYLE, style | LAYERED);
-            ADDED.store(true, Ordering::Relaxed);
-        }
-        SetLayeredWindowAttributes(handle.0, 0, alpha, ALPHA);
-        if alpha == 255 && ADDED.swap(false, Ordering::Relaxed) {
-            SetWindowLongW(handle.0, EX_STYLE, style & !LAYERED);
-        }
-    }
 }
 
 fn wide(text: &str) -> Vec<u16> {

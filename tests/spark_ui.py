@@ -80,6 +80,8 @@ def smoke(lang, browser, directory, fresh=False):
         assert dense == page.evaluate("fake.lib.sparkBar.compact")
         page.set_viewport_size({"width": width, "height": 56 if dense else 64})
         page.wait_for_selector(".spStrip")
+        assert page.evaluate("getComputedStyle(document.querySelector('#app')).opacity === '0.75'")
+        assert page.evaluate("getComputedStyle(document.documentElement).backgroundColor === 'rgba(0, 0, 0, 0)'")
         fit(".spStrip")
         return width
 
@@ -122,6 +124,7 @@ def smoke(lang, browser, directory, fresh=False):
         )
         snap("spark-bar")
         expand("appearance")
+        assert page.evaluate("getComputedStyle(document.querySelector('#app')).opacity === '1'")
         snap("spark-appearance")
         fit()
         act("sp-minimal")

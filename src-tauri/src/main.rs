@@ -112,6 +112,20 @@ fn quit(app: AppHandle) {
 }
 
 fn main() {
+    let context = tauri::generate_context!();
+    // Tao's Windows class owns a DC. A layered HWND is incompatible with that
+    // style. Let WebView2 composite just the bar, keeping dialogs fully opaque.
+    #[cfg(windows)]
+    let context = {
+        let mut context = context;
+        for window in &mut context.config_mut().app.windows {
+            if window.label == "main" {
+                window.transparent = true;
+                window.background_color = None;
+            }
+        }
+        context
+    };
     tauri::Builder::default()
         .on_window_event(|window, event| {
             // A tray icon can outlive a closed webview. Release the instance
@@ -176,6 +190,6 @@ fn main() {
             spark::spark_operation,
             quit
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("desktop runtime");
 }

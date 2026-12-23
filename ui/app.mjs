@@ -685,7 +685,6 @@ const place = (hidden = false) =>
     pinned: lib.pinned,
     width: isSpark(active()) ? stripWidth(lib) : barWidth(lib),
     compact: isSpark(active()) && lib.sparkBar.compact,
-    transparency: isSpark(active()) ? lib.sparkBar.transparency : 0,
     hidden,
   })
 const save = (next) =>
@@ -745,6 +744,9 @@ async function displayInfo() {
 function render() {
   document.documentElement.lang = lib.language
   document.body.classList.toggle('compact', view === 'bar')
+  const fade = view === 'bar' && isSpark(active()) ? lib.sparkBar.transparency : 0
+  document.documentElement.classList.toggle('glassBar', fade > 0)
+  root.style.opacity = fade > 0 ? String((100 - Math.min(75, fade)) / 100) : ''
   if (view === 'bar') {
     root.innerHTML = compact()
     return
