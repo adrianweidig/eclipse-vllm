@@ -25,6 +25,16 @@ Eclipse speichert die Profilauswahl unter `%APPDATA%\io.github.adrianweidig.ecli
 
 Die [N1X-Varianten](https://www.nvidia.com/en-us/products/rtx-spark/specifications/) unterscheiden sich in der Speicherausstattung. Die Modellprofile sind auf 128 GB ausgelegt. Der geteilte GPU-Speicher ist Teil des Arbeitsspeichers. Parallele Anfragen teilen sich den KV-Cache. Ein Fenster mit 1M Tokens steht daher nicht automatisch jeder parallelen Anfrage vollständig zur Verfügung. [Anforderungen, Downloads und Testumfang](docs/spark-runtime.md)
 
+### SkyUse auf Windows
+
+Bei installiertem SkyUse zeigt die Leiste dessen Bildmodell neben dem Textbewerter **NVIDIA Decision**. Ein Klick auf SkyUse öffnet die Details. **Bereit** erfordert die erwartete Modell-ID in der lokalen Modellliste. **Auf Abruf** kennzeichnet ein verwaltetes Profil, das zwischen Sitzungen entladen sein kann. Externe SkyUse-Endpunkte fragt Eclipse nie ab. Unter **Modellleiste** kannst du die Anzeige ausblenden.
+
+<details><summary>Status des Bildmodells ansehen</summary>
+
+![SkyUse mit einem bestätigten Modell und einem weiteren konfigurierten Profil. Alle Werte sind Beispiele.](assets/skyuse-de.png)
+
+</details>
+
 ## Welche Verbindung passt?
 
 | Ausgangslage | Auswahl |
@@ -39,7 +49,7 @@ Die [N1X-Varianten](https://www.nvidia.com/en-us/products/rtx-spark/specificatio
 ## Start, Stopp und Neustart einrichten
 
 1. Installiere die passende Version aus den [Releases](https://github.com/adrianweidig/eclipse-vllm/releases/latest). Prüfe die SHA-256-Prüfsumme. Die ersten Pakete haben keine geprüfte Herausgebersignatur und keine Apple-Notarisierung.
-2. Wähle im Installer oder in Eclipse das Ziel aus. Hinterlege für SSH einen zuvor verifizierten Host oder Alias aus deiner OpenSSH-Konfiguration. Eclipse speichert keine SSH-Passwörter.
+2. Wähle **Mit KI verbinden** oder richte das Ziel von Hand ein. Hinterlege für SSH einen zuvor verifizierten Host oder Alias aus deiner OpenSSH-Konfiguration. Eclipse speichert keine SSH-Passwörter.
 3. Bei einer **bestehenden API** wählst du unter **Dienststeuerung** den Hostzugriff und den Diensttyp. **vLLM-Dienste suchen** findet passende Docker-Container und systemd-Dienste. Prüfe, ob der gewählte Dienst wirklich zu dieser URL gehört. Der Steuerzugang kann den Dienst auch bei ausgeschalteter API starten.
 4. Für einen **neuen Server** wählst du unter **Modell & Speicher** eine Modell-ID. Setze Kontext, parallele Sequenzen, GPU-Speicherbudget, KV-Cache und optional CPU-Offload. Dieser Offload verwendet RAM. Die Genauigkeit der Modellgewichte richtet sich nach dem gewählten Modell. Das erste Laden kann große Downloads auslösen.
 5. Mit **Speichern & prüfen** kontrollierst du die Verbindung. In **Dienste** lassen sich mehrere Profile prüfen und einzeln bedienen. Ein Profilwechsel verändert laufende Dienste nicht.
@@ -51,10 +61,28 @@ Bei einer vorhandenen API ist **Nur API** die Option für Konten ohne Steuerzugr
 
 ![Eclipse-Dienstübersicht mit Testdaten](assets/services.png)
 
-## Einrichtungsassistent
+## Mit KI verbinden
+
+Beim ersten Start oder unter **+ → Mit KI verbinden** genügt eine kurze Beschreibung wie „Binde meinen DGX Spark über den SSH-Alias spark-lab ein und finde seinen vLLM-Dienst“. Das Feld darf auch leer bleiben. Codex oder Claude Code klärt im Terminal, welche Verbindung passt. Prüfe die erkannten Rechner, URLs und Dienste. Mit **Hinzufügen** übernimmst du bis zu acht Vorschläge. Bestehende Profile und die aktuelle Auswahl bleiben erhalten. Die Übernahme startet keine Modelle.
+
+![Einrichtung mit Beispieldaten](assets/assisted-de.png)
+
+### Einzelnen Rechner vorbereiten
 
 Du kannst dein vorhandenes Codex- oder Claude-Code-Konto über die jeweilige offizielle CLI verwenden. Installiere sie separat. Unter **Setup-Assistent** kannst du die Anmeldung prüfen, ein Login im Terminal starten und den Einrichtungsauftrag ansehen. Erst nach deiner Bestätigung wird der Auftrag an die interaktive CLI übergeben. Du kannst ihn auch für andere Werkzeuge kopieren.
 
 Die CLI kann Daten an ihren Anbieter senden und je nach Konto Kontingent oder Kosten verursachen. Prüfe alle Änderungen am Zielsystem. Eclipse selbst ist kostenlos. Modelle und Dienste haben eigene Bedingungen.
 
-[Technische Einrichtung](docs/setup.md) · [MIT-Lizenz](LICENSE) · [Änderungen](CHANGELOG.md)
+## Automatische Updates
+
+Wer noch 0.1 oder 0.2 nutzt, installiert [die aktuelle Version](https://github.com/adrianweidig/eclipse-vllm/releases/latest) einmal über die bestehende Installation. Ab 0.3 prüft Eclipse beim Start und alle sechs Stunden auf stabile Versionen. Das signierte Paket wird im Hintergrund geladen. Windows, macOS und Linux mit AppImage installieren es beim nächsten Start von Eclipse. Bei einem Debian-Paket bestätigst du die Installation separat.
+
+Unter **Updates** kannst du jederzeit selbst nachsehen oder auf **Benachrichtigen** und **Manuell** umstellen. Die gespeicherten Profile, die Leistenposition, Modelle und laufenden Dienste bleiben erhalten. Nur für die Sitzung eingegebene API-Schlüssel verfallen beim Beenden der App.
+
+<details><summary>Update-Einstellungen ansehen</summary>
+
+![Die drei Update-Einstellungen](assets/updates-de.png)
+
+</details>
+
+[Update-Verfahren](docs/updates.md) · [Technische Einrichtung](docs/setup.md) · [MIT-Lizenz](LICENSE) · [Änderungen](CHANGELOG.md)

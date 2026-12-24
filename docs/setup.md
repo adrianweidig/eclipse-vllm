@@ -20,7 +20,7 @@ A multi-architecture image can still lack the correct GPU kernels. Check the exa
 
 On an N1X laptop, the installer suggests **RTX Spark N1X**. Use **+** in Eclipse to add it alongside existing connections. A profile stores one backend choice. The existing Windows supervisor reads its own models and credentials. A fresh WSL installation uses a private cache and requires a separate preparation step. See [the full guide](spark-runtime.md) for the differences and disk requirements.
 
-**Windows installer** asks about WSL, SSH or an existing API and an optional CLI. The selections prefill the first run when launching from the final installer page. Silent installation never opens an agent session. Existing profiles take precedence. All desktop builds expose the same choices in the app, where supported by the OS.
+**Windows installer** offers AI-assisted setup, RTX Spark N1X, WSL, SSH or an existing API and an optional CLI. The selections prefill the first run when launching from the final installer page. Silent installation never opens an agent session. Existing profiles take precedence. All desktop builds expose the same choices in the app, where supported by the OS.
 
 **SSH** uses the system OpenSSH client and a host name or a simple alias. Set user, port, identity and jump host in your trusted SSH config. Verify the server fingerprint with the administrator first. Confirm the login works without an interactive prompt. Eclipse enables batch mode and strict host-key checking, and disables agent and X11 forwarding. It does not collect SSH passwords. An encrypted key can be loaded in your local SSH agent.
 
@@ -66,8 +66,20 @@ The launch settings map to [vLLM serve arguments](https://docs.vllm.ai/en/stable
 
 Install [Codex CLI](https://developers.openai.com/codex/cli/) or [Claude Code](https://code.claude.com/docs/en/setup) using the official instructions. Open Eclipse's **Setup assistant**, select the provider, use **Check CLI**, then **Sign in** if necessary. After login, check again. Choose the correct provider account in the official terminal. An authenticated CLI can still be configured for API billing. Check your selected plan before continuing.
 
+### Identify one or more endpoints
+
+1. Use **AI-assisted setup** in the Windows installer, **Find connections with AI** on the welcome screen, or the same button under **+**. You can also use **Find and add new connections** in the setup assistant. A CLI login check runs when this page opens.
+2. Select the CLI. Describe the intended host in up to 500 characters, or start with an empty description. Avoid credentials, keys and private data. Confirm **Open terminal** and continue there. Explicitly approve any host checks and verify SSH host keys independently. The [assistant brief](../src-tauri/discovery.md) asks for targeted discovery and excludes network scans, model starts and changes to other workloads.
+3. Eclipse checks for `ECLIPSE-RESULT.json` in this hand-off directory while the page is open. The CLI must write the documented result for a preview to appear. If the result is rejected, ask the CLI to correct the schema and use **Check now**. The first accepted result is frozen for review. Discard it and start again to change it.
+4. Verify the proposed targets before clicking **Add**. One proposal can contain one to eight profiles. A library can contain 32 profiles, including at most one N1X profile. Entries matching an existing API origin, host and port, or N1X profile are skipped. To change an existing service, edit its connection directly.
+5. The first new profile becomes active only when the library was empty. Eclipse checks the active profile using its usual transport. It never runs a model start from an import. Provide any API key in the connection settings. For a new host, complete the setup below, review the server limits and start the model separately.
+
+**Privacy.** Connection discovery uses a fresh working folder and does not send the existing library to the CLI. CLI configuration, billing, tool permissions and retention are independent. Adding or discarding a proposal removes the known hand-off files on a best-effort basis. A crash, closing Eclipse mid-session or files created by the CLI can leave data under `assistant/`. Closing Eclipse does not terminate a separate terminal.
+
+### Prepare a selected connection
+
 Eclipse passes a setup brief in an isolated working folder. The brief includes the chosen host alias, service or model and serving limits. It omits passwords, API keys, raw remote output and the profile display name. Check it before opening the CLI. You can copy it for another assistant. Provider tools may access other information subject to their own configuration. Deny unexpected changes. Return to Eclipse and verify the host and models after setup.
 
 ## Local data and removal
 
-Settings use the application configuration directory for `io.github.adrianweidig.eclipse-vllm`, under the roaming application data folder on Windows, Application Support on macOS, or the XDG config directory on Linux. It contains `profiles.json`, a lock file and any setup briefs under `assistant/`. Treat it as private. Removing a profile never deletes weights. Closing or uninstalling the app leaves remote services running. Stop any managed containers first if you no longer need them. Remove the app and then, if desired, its own configuration directory.
+Settings use the application configuration directory for `io.github.adrianweidig.eclipse-vllm`, under the roaming application data folder on Windows, Application Support on macOS, or the XDG config directory on Linux. It contains `profiles.json`, the separate [update preference](updates.md) in `updates.json` if configured, a lock file and any setup briefs under `assistant/`. Treat it as private. Removing a profile never deletes weights. Closing or uninstalling the app leaves remote services running. Stop any managed containers first if you no longer need them. Remove the app and then, if desired, its own configuration directory.

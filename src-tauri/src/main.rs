@@ -3,10 +3,13 @@
 mod api;
 mod assistant;
 mod desktop;
+mod discovery;
 mod host;
 mod profile;
+mod skyuse;
 mod spark;
 mod supervisor;
+mod updates;
 
 use assistant::{Action, Assistant};
 use profile::{Kind, Library, Profile, Result};
@@ -36,7 +39,7 @@ fn read_library(app: AppHandle) -> Result<Value> {
     };
     Ok(
         json!({"library":data,"os":std::env::consts::OS,"arch":std::env::consts::ARCH,"version":env!("CARGO_PKG_VERSION"),
-              "target":flag("--target=",&["ssh","wsl","endpoint","spark"]),
+              "target":flag("--target=",&["ssh","wsl","endpoint","spark","assisted"]),
               "sparkInstalled":supervisor::installed(),
               "profilesRequested":args.iter().any(|a| a=="--profiles"),
               "barRequested":args.iter().any(|a| a=="--bar" || a=="--tray"),
@@ -99,11 +102,13 @@ async fn assistant_open(
     app: AppHandle,
     agent: Assistant,
     action: Action,
-    profile: Profile,
+    profile: Option<Profile>,
 ) -> Result<()> {
-    profile.validate()?;
+    if let Some(p) = profile.as_ref() {
+        p.validate()?;
+    }
     let root = data_dir(&app)?.join("assistant");
-    worker(move || assistant::launch(agent, action, &root, &profile)).await
+    worker(move || assistant::launch(agent, action, &root, profile.as_ref())).await
 }
 
 #[tauri::command]
@@ -127,6 +132,7 @@ fn main() {
         context
     };
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .on_window_event(|window, event| {
             // A tray icon can outlive a closed webview. Release the instance
             // lock as well when the OS closes the only desktop window.
@@ -181,9 +187,14 @@ fn main() {
             setup_brief,
             assistant_status,
             assistant_open,
+            discovery::begin_discovery,
+            discovery::read_discovery,
+            discovery::end_discovery,
             desktop::layout,
             desktop::screens,
             desktop::device_info,
+            skyuse::skyuse_status,
+            updates::app_update,
             desktop::tray_update,
             desktop::load_power,
             spark::spark_preferences,

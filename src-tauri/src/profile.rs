@@ -35,11 +35,17 @@ pub struct SparkBar {
 impl SparkBar {
     fn valid(&self) -> bool {
         self.transparency <= 75
-            && self.hidden.len() <= 6
+            && self.hidden.len() <= 7
             && self.hidden.iter().all(|key| {
                 matches!(
                     key.as_str(),
-                    "qwen4" | "mistral-5-nano" | "nemotron-decision" | "vram" | "shared" | "ram"
+                    "qwen4"
+                        | "mistral-5-nano"
+                        | "nemotron-decision"
+                        | "vram"
+                        | "shared"
+                        | "ram"
+                        | "skyuse"
                 )
             })
     }
@@ -317,6 +323,18 @@ mod tests {
         p.target = "-oSomeOption".into();
         assert!(p.validate().is_err());
     }
+    #[test]
+    #[ignore = "read-only compatibility check for an installed Eclipse library"]
+    fn existing_settings_are_preserved() {
+        let path = std::path::PathBuf::from(std::env::var_os("ECLIPSE_EXISTING_LIBRARY").unwrap());
+        let original = std::fs::read(&path).unwrap();
+        let previous: serde_json::Value = serde_json::from_slice(&original).unwrap();
+        let lib = Library::load(&path).unwrap().unwrap();
+        // Check the whole document without printing or exporting personal data.
+        assert!(serde_json::to_value(&lib).unwrap() == previous);
+        assert!(std::fs::read(path).unwrap() == original);
+    }
+
     #[test]
     fn sources_are_bounded() {
         for value in [

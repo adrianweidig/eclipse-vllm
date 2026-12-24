@@ -1,0 +1,121 @@
+"""Headless UI checks. No external API, desktop or real account access."""
+import argparse
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+from ui_smoke import MOCK, serve
+
+
+def check(lang, browser, directory):
+    page = browser.new_page(viewport={"width": 950, "height": 738}, locale=lang)
+    page.set_default_timeout(3900)
+    page.route("**/*", serve)
+    page.add_init_script(
+        MOCK + """
+        fake.flags = {target:'assisted',assistant:'codex'};
+        fake.reply=null;
+        """
+    )
+    errors = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+
+    def act(key):
+        page.locator(f'button[data-act="{key}"]:visible').first.click()
+
+    def snap(key):
+        if directory:
+            page.mouse.move(1, 1)
+            directory.mkdir(exist_ok=True, parents=True)
+            page.screenshot(path=directory / (key + ".png"), animations="disabled")
+
+    def fit(selector="main"):
+        sizes = page.locator(selector).evaluate(
+            "el=>[el.clientWidth,el.scrollWidth,el.clientHeight,el.scrollHeight]"
+        )
+        assert sizes[1] <= sizes[0] + 1 and sizes[3] <= sizes[2] + 2, (selector, sizes)
+
+    try:
+        page.goto("https://eclipse.test/")
+        page.wait_for_selector("[data-act=begin-connections]:enabled")
+        assert "begin_discovery" not in page.evaluate("calls")
+        assert page.evaluate("fake.updates") == ["startup"]
+        act("discover-back")
+        page.wait_for_selector(".welcome")
+        snap("setup")
+        act("assisted")
+        page.wait_for_selector("[data-act=begin-connections]:enabled")
+        page.fill("#connection-request", "Connect my DGX Spark and my vLLM API." if lang.startswith("en") else "Verbinde meinen DGX Spark und meine vLLM-API.")
+        act("claude")
+        page.wait_for_selector("[data-act=begin-connections]:enabled")
+        assert "DGX" in page.input_value("#connection-request")
+        fit()
+        snap("assisted")
+        act("begin-connections")
+        page.locator("dialog button[value=cancel]").click()
+        assert "begin_discovery" not in page.evaluate("calls")
+        act("begin-connections")
+        page.locator("dialog button[value=yes]").click()
+        page.wait_for_selector(".connectionWait")
+        assert page.evaluate("fake.proposal.agent") == "claude"
+        assert not page.evaluate("fake.lib")
+        page.evaluate("""fake.reply = [
+            {kind:'ssh',name:'DGX Spark',target:'spark-lab',model:'Qwen/Qwen3-4B',port:8000,id:'1'},
+            {kind:'endpoint',name:'Lab API',url:'https://gpu.example.org',target:'lab',controller:'ssh',serviceType:'user',service:'vllm.service',id:'2'}]""")
+        act("read-connections")
+        page.wait_for_selector(".connectionResult")
+        assert page.locator(".connectionResult").count() == 2
+        assert "vllm.service" in page.locator(".discoveryResults").inner_text()
+        assert not page.evaluate("fake.lib")
+        assert "operate" not in page.evaluate("calls")
+        fit()
+        snap("proposals")
+        act("accept-connections")
+        page.wait_for_selector("nav")
+        assert page.evaluate("fake.lib.profiles.length") == 2
+        before = page.evaluate("JSON.stringify(fake.lib)")
+        act("updates")
+        fit()
+        if directory:
+            page.wait_for_selector("#notice", state="hidden", timeout=5000)
+        snap("updates")
+        act("update-check")
+        page.wait_for_selector("[data-act=update-apply]")
+        act("update-apply")
+        page.locator("dialog button[value=cancel]").click()
+        assert "apply" not in page.evaluate("fake.updates")
+        page.locator("[data-act=update-policy][data-value=manual]").click()
+        assert page.evaluate("fake.mode") == "manual"
+        assert page.evaluate("JSON.stringify(fake.lib)") == before
+        act("add")
+        act("assisted")
+        page.wait_for_selector("[data-act=begin-connections]:enabled")
+        act("begin-connections")
+        page.locator("dialog button[value=yes]").click()
+        # This second reply already exists. Verify auto-polling directly,
+        # including a reply that arrives before the first frame is painted.
+        page.wait_for_selector(".discoveryResults")
+        assert page.locator("[data-act=accept-connections]").count() == 0
+        act("cancel-connections")
+        assert page.evaluate("JSON.stringify(fake.lib)") == before
+        assert not errors, errors
+    except Exception:
+        snap("desktop-failure")
+        print("UI errors:", errors)
+        raise
+    finally:
+        page.close()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--screenshots", type=Path)
+    args = parser.parse_args()
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        for locale in ("en-US", "de-DE"):
+            dest = args.screenshots
+            if dest and locale == "de-DE":
+                dest = dest / "de"
+            check(locale, browser, dest)
+            print(locale, "assisted profiles, private settings and updates OK")
+        browser.close()

@@ -12,7 +12,7 @@
 
 <p align="center"><a href="https://github.com/adrianweidig/eclipse-vllm/releases/latest"><b>Download Eclipse</b></a> · <a href="README.de.md">Deutsch</a> · <a href="docs/setup.md">Setup guide</a> · <a href="SECURITY.md">Security</a> · <a href="CONTRIBUTING.md">Build from source</a></p>
 
-<p align="center"><img src="assets/spark-bar.png" alt="The N1X bar with separate controls for Qwen, Mistral and Decision and three live memory meters"></p>
+<p align="center"><img src="assets/spark-bar.png" alt="The N1X bar with separate controls for Qwen, Mistral and NVIDIA Decision, optional SkyUse status and three live memory meters"></p>
 
 ![RTX Spark N1X dashboard with Mistral and NVIDIA Decision running together, using example telemetry](assets/spark.png)
 
@@ -35,6 +35,16 @@ The optional **RTX Spark N1X** profile was developed on the [ASUS ProArt P16 H76
 
 The [N1X family](https://www.nvidia.com/en-us/products/rtx-spark/specifications/) includes different memory configurations. The recipes target the 128 GB model. Windows shared GPU memory overlaps system RAM. Eclipse displays the segments separately. Context and concurrency share a cache budget, so a 1M window is not a promise of 1M tokens for each simultaneous request.
 
+### SkyUse on Windows
+
+If SkyUse is installed, Eclipse shows its vision model separately from **NVIDIA Decision**, the text ranker. A click on SkyUse opens the model, service and scheduling details. **Ready** requires the expected model ID from a local API. **On demand** means SkyUse manages that profile and can release it between sessions. An external endpoint is never contacted. Hide the chip under **Bar settings** if you prefer a shorter strip.
+
+<details><summary>See the SkyUse status panel</summary>
+
+![SkyUse with a verified local model and an additional configured profile, using example data](assets/skyuse.png)
+
+</details>
+
 ## Choose the right connection
 
 | What you have | Profile | Controls |
@@ -51,7 +61,7 @@ Windows, Linux and macOS are **client** platforms. The managed launcher targets 
 ## First launch
 
 1. Download your platform's package from [Releases](https://github.com/adrianweidig/eclipse-vllm/releases/latest) and check it against the published SHA-256 manifest. The Windows installer is per user. Initial releases have no third-party publisher signature or Apple notarization.
-2. Select a connection. With SSH, first verify the host key independently and make sure your SSH alias works without an interactive password prompt.
+2. Select **Find connections with AI** or choose a connection manually. With SSH, first verify the host key independently and make sure your SSH alias works without an interactive password prompt.
 3. For an existing service, enter the URL and choose **Service control**. Pick a Docker container or a systemd unit using **Find vLLM services**. Verify that the service actually belongs to that API. Save and check the profile.
 4. For a new instance, choose **Model & memory**. Enter a public Hugging Face model ID or choose a model found in the cache. Review the memory budget and context before selecting **Start model**. Initial downloads can be large.
 5. Add more profiles and use **Services** to check them together. Changing the selected profile never starts or stops a model by itself.
@@ -74,11 +84,31 @@ An inference endpoint cannot bring itself back up once the server process has st
 
 Screenshots show the actual interface with synthetic data from the [standard](tests/ui_smoke.py) and [N1X](tests/spark_ui.py) interface tests. The numbers are illustrative.
 
-## Optional AI-assisted setup
+## Add connections with Codex or Claude Code
+
+On first launch or under **+ → Find connections with AI**, describe the machine in your own words. For example, “Connect my DGX Spark using the SSH alias spark-lab and find its vLLM service.” You can also start with an empty description. The interactive CLI works out the connection type with you. Review up to eight proposed profiles, then choose **Add**. Existing profiles, session keys and the active connection stay in place. Importing profiles never starts a model.
+
+| Describe the goal | Review the proposed hosts and services |
+| --- | --- |
+| ![Assisted vLLM setup](assets/assisted.png) | ![Connection review using demonstration data](assets/proposals.png) |
+
+### Prepare an individual host
 
 Choose **Codex** or **Claude Code** in the Windows installer or under **Setup assistant**. Install the vendor's official CLI separately. Check its login, sign in through its own terminal if necessary, review the generated brief and explicitly open the interactive session. You can also copy the brief to your preferred assistant.
 
 The CLI may use a subscription or a separate billing method depending on your account. Eclipse does not provide an AI subscription, read OAuth tokens or run an unattended admin agent. The assistant can prepare Docker, GPU access and vLLM with your approval. Afterward, use **Save & check** in Eclipse to verify the result.
+
+## Signed app updates
+
+**Upgrading from 0.1 or 0.2?** Install [the latest package](https://github.com/adrianweidig/eclipse-vllm/releases/latest) once. Version 0.3 introduces background updates. Windows, macOS and Linux AppImage clients can apply a verified release on the next launch. Debian packages require a separate installation approval. Use **Updates** to check immediately, receive notifications only or switch to manual checks.
+
+Eclipse updates the desktop app. Saved profiles, display preferences, model files and running services stay in place. API keys held only in memory expire when the app exits. See [update verification and recovery](docs/updates.md).
+
+<details><summary>See update settings</summary>
+
+![Automatic, notification-only and manual choices](assets/updates.png)
+
+</details>
 
 ## What stays local
 

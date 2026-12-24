@@ -4,6 +4,9 @@
 /dist/
 .env*
 *.key
+*.dpapi
+*.sig
+*.pub
 *.pem
 *.pfx
 *.p12

@@ -18,7 +18,16 @@ window.fake = {lib:null, screen:'demo', active:false};
 window.__TAURI__ = { window:{getCurrentWindow:()=>({minimize:()=>{},startDragging:()=>{}})},core:{
   async invoke(k,args) {
     window.calls.push(k);
-    if(k==='read_library')return {os:'windows',arch:'arm64',version:'0.2.0',library:fake.lib};
+    if(k==='read_library')return {os:'windows',arch:'arm64',version:'0.3.0',library:fake.lib,...fake.flags};
+    if(k==='app_update') {
+      (fake.updates ||= []).push(args.operation)
+      fake.mode=args.mode||fake.mode||'automatic'
+      return {supported:true,mode:fake.mode,current:'0.3.0',staged:args.operation==='check'?'0.3.1':null}
+    }
+    if(k==='skyuse_status')return structuredClone(fake.sky||null);
+    if(k==='begin_discovery'){fake.proposal=args;return "test-session"}
+    if(k==='read_discovery')return fake.reply||null;
+    if(k==='end_discovery')return;
     if(k==='screens') return {list:[{key:'demo',width:3840,height:2160,scale:150}],monitor:'demo',position:.5};
     if(k==='layout') {window.lastSize=args;return}
     if(k==='save_library'){fake.lib=structuredClone(args.library);return}

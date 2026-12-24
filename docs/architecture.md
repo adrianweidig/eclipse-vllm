@@ -8,6 +8,8 @@ Bundled HTML, CSS and JavaScript
         ▼
 Rust desktop process
         ├── profiles.json and desktop placement
+        ├── signed GitHub release index → verified OS package → local staging
+        ├── optional SkyUse configuration → loopback model lists only
         ├── RTX Spark N1X → installed Windows supervisor or per-user WSL helpers
         ├── HTTPS / loopback HTTP → vLLM metadata and metrics
         ├── stdin → SSH, WSL or local Linux → python3 -I - → Docker or systemd
@@ -21,6 +23,9 @@ Rust desktop process
 | [Transport](../src-tauri/src/host.rs) | Fixed SSH/WSL arguments, execution timeouts, JSON transfer and host suggestions |
 | [Linux helper](../src-tauri/host.py) | Model cache, GPU sample, vLLM identity, managed container ownership and pre-existing service controls |
 | [CLI hand-off](../src-tauri/src/assistant.rs) | CLI detection, interactive login, setup brief and terminal launch |
+| [Connection proposals](../src-tauri/src/discovery.rs) | Bounded, per-session schema and profile validation before [append-only import](../ui/connections.mjs) |
+| [SkyUse visibility](../src-tauri/src/skyuse.rs) | Windows-only observation of the configured local model, its API status and live defaults |
+| [Desktop updates](../src-tauri/src/updates.rs) | Signed releases, policy, verified staging and installation with a restart-loop guard |
 | [Desktop](../src-tauri/src/desktop.rs) | Monitor work areas, scaling, tray and compact mode |
 | [RTX Spark controller](../src-tauri/src/spark.rs) | Saved profile lookup, operation allowlist, private clipboard handling and versioned WSL bootstrap |
 | [Supervisor adapter](../src-tauri/src/supervisor.rs) | Windows process checks, fixed local routes and filtered live status |
@@ -38,3 +43,5 @@ A library can have one local Spark profile alongside the other connections. Both
 The supervisor adapter keeps the current controller authoritative. It reads the live service state and imports only supported appearance preferences on request. The standalone adapter stages a fixed, versioned set of helper modules in the selected WSL user's home. Requests are JSON sent over standard input. A lock serializes changes. A separate lock lets a transfer be canceled. Paired startup verifies that the chat container still belongs to the current request before starting Decision. A manual stop clears the pending partner.
 
 Windows reads telemetry from WDDM, NVML and native memory and power APIs as needed. The GPU counters share a worker. The standalone display lease requires AC power and active work and expires without renewal. The existing supervisor keeps its own power policy. No device readings, credentials, personal routes, account data or model weights are bundled.
+
+SkyUse is a separate application. Eclipse displays the configured model and checks local model lists, independently of the selected vLLM profile. It does not own those processes. The appearance setting controls the strip item only. An available configuration, a serving model and an active image request are different states. Eclipse does not inspect requests or sessions.

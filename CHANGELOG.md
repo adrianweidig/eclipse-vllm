@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+
+- Discover vLLM APIs, WSL, managed hosts and existing services with Codex or Claude Code. Review and add several connections in one step. Existing profiles keep their settings and IDs.
+- Distinguish SkyUse vision status from the NVIDIA Decision text model on Windows. The optional strip item shows verified service readiness, on-demand operation and custom or external configurations without starting a session.
+- Check stable releases automatically, on notification or manually. Both the update manifest and the platform package require version-bound signatures. Automatic installation waits for the next desktop launch. Debian installation needs confirmation.
+- Add a Linux AppImage and a universal macOS update archive. Users on 0.1 and 0.2 need to install an updated package once.
+
 ## 0.2.0
 
 One public application now covers both standard vLLM hosts and an optional Windows RTX Spark N1X profile.

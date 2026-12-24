@@ -34,8 +34,10 @@ jobs:
             path: src-tauri/target/aarch64-pc-windows-msvc/release/bundle/nsis/*.exe
           - name: linux-x64
             os: ubuntu-24.04
-            args: --bundles deb
-            path: src-tauri/target/release/bundle/deb/*.deb
+            args: --bundles deb,appimage
+            path: |
+              src-tauri/target/release/bundle/deb/*.deb
+              src-tauri/target/release/bundle/appimage/*.AppImage
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,13 +49,15 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev libxdo-dev
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev libxdo-dev libfuse2t64 file
       - run: rustup toolchain install stable --profile minimal
       - run: rustup default stable
       - if: matrix.name == 'windows-arm64'
         run: rustup target add aarch64-pc-windows-msvc
       - run: npm ci --ignore-scripts
       - run: npm run build -- --ci ${{ matrix.args }} -- --locked
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
       - name: Validate the Debian package and Linux host helper
         if: runner.os == 'Linux'
         run: |
@@ -61,6 +65,11 @@ jobs:
           test "$(dpkg-deb -f "${package[0]}" Architecture)" = amd64
           dpkg-deb -x "${package[0]}" "$RUNNER_TEMP/eclipse-deb"
           test -x "$RUNNER_TEMP/eclipse-deb/usr/bin/eclipse-vllm"
+          image=(src-tauri/target/release/bundle/appimage/*.AppImage)
+          test -x "${image[0]}"
+          file "${image[0]}" | grep -q 'x86-64'
+          "${image[0]}" --appimage-extract >/dev/null
+          test -x squashfs-root/AppRun
           python3 -B -m unittest discover -s tests -p "test_*.py"
       - name: Check NSIS archive
         if: runner.os == 'Windows'
@@ -107,6 +116,19 @@ jobs:
           executable="$app/Contents/MacOS/eclipse-vllm"
           lipo -archs "$executable"
           lipo "$executable" -verify_arch arm64 x86_64
+          update="$RUNNER_TEMP/Eclipse-vLLM-universal.app.tar.gz"
+          COPYFILE_DISABLE=1 tar -C "$mount" -czf "$update" 'Eclipse vLLM.app'
+          mkdir "$RUNNER_TEMP/eclipse-update"
+          tar -xzf "$update" -C "$RUNNER_TEMP/eclipse-update"
+          restored="$RUNNER_TEMP/eclipse-update/Eclipse vLLM.app"
+          codesign --verify --deep --strict "$restored"
+          cmp "$executable" "$restored/Contents/MacOS/eclipse-vllm"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: eclipse-macos-update
+          path: ${{ runner.temp }}/Eclipse-vLLM-universal.app.tar.gz
+          if-no-files-found: error
+          retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: eclipse-macos-universal

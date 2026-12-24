@@ -14,6 +14,10 @@ import {
 import { icon as i } from './icons.mjs'
 import { isSpark, stripWidth, family, Q } from './spark.mjs'
 import { createSpark, sparkError } from './spark-controls.mjs'
+import { createDesktopTools } from './desktop-tools.mjs'
+import { discoveryView } from './connections.mjs'
+import { skyView } from './skyuse.mjs'
+import { updateView } from './updates.mjs'
 
 const $ = (sel) => document.querySelector(sel)
 const root = $('#app'),
@@ -51,6 +55,8 @@ const text = (name) =>
     trial: t('Quick test', 'Kurztest'),
     access: t('API access', 'API-Zugang'),
     assistant: t('Setup assistant', 'Setup-Assistent'),
+    skyuse: 'SkyUse',
+    updates: 'Updates',
     appearance: t('Control bar', 'Modellleiste'),
   })[name]
 const statusName = () =>
@@ -192,7 +198,8 @@ function heading() {
   return `<header data-tauri-drag-region><div class="brand" data-tauri-drag-region>${mark}<strong>Eclipse</strong><span>vLLM</span></div>
     <div class="grow" data-tauri-drag-region></div>
     ${button('language', lib.language === 'de' ? 'EN' : 'DE', 'globe', 'flat language')}
-    ${active() ? button('bar', t('Compact bar', 'Kompakte Leiste'), 'bar', 'flat') : ''}
+    ${view === 'welcome' ? mini('updates', t('Eclipse updates', 'Eclipse-Updates'), 'download', 'flat updateLink') : ''}
+    ${active() && view !== 'assisted' ? button('bar', t('Compact bar', 'Kompakte Leiste'), 'bar', 'flat') : ''}
     <span class="divider"></span>${mini('minimize', t('Minimize', 'Minimieren'), 'minus')}${mini('quit', t('Quit Eclipse', 'Eclipse beenden'), 'close', 'close')}</header>`
 }
 function welcome() {
@@ -251,7 +258,7 @@ function welcome() {
        <small>${env.sparkInstalled ? t('Local setup found', 'Installation erkannt') : spark.device.n1x ? t('N1X detected', 'N1X erkannt') : 'ASUS ProArt'}</small>${i(startKind === 'spark' ? 'check' : 'next')}</button>`
         : ''
     }
-    <footer><span class="muted small">${i('spark')} ${t('Optional setup with Codex or Claude Code', 'Optional mit Codex oder Claude Code einrichten')}</span>
+    <footer>${button('assisted', t('Find connections with AI', 'Mit KI verbinden'), 'spark', 'assistCTA')}
     <div class="actions">${active() ? button('overview', t('Cancel', 'Abbrechen'), '', 'flat') : ''}${button('continue', t('Continue', 'Weiter'), 'right', 'primary reverse')}</div></footer>
   </section>`
 }
@@ -272,6 +279,7 @@ function sidebar() {
           ['access', 'key'],
         ]
       : [['runtime', 'cube']]),
+    ...(tools.sky ? [['skyuse', 'vision']] : []),
     ['assistant', 'spark'],
     ['appearance', 'tune'],
   ]
@@ -280,25 +288,23 @@ function sidebar() {
     <div class="picker"><select id="active" aria-label="Profile" ${fresh ? 'disabled' : ''}>${fresh ? option('', t('New profile', 'Neues Profil'), '') : lib.profiles.map((x) => option(x.id, x.name, p.id)).join('')}</select>
     ${mini('add', t('Add profile', 'Profil hinzufügen'), 'plus')}</div>
     <nav>${nav
-      .filter(
-        ([name]) =>
-          !(p.kind === 'endpoint' && (name === 'runtime' || (name === 'assistant' && !p.controller))),
-      )
+      .filter(([name]) => !(p.kind === 'endpoint' && name === 'runtime'))
       .map(([name, ico]) =>
         button(
           name,
           text(name),
           ico,
           view === name ? 'active' : 'flat',
-          fresh && ['overview', 'appearance', 'services', 'models', 'trial', 'access'].includes(name)
+          fresh &&
+            ['overview', 'appearance', 'services', 'models', 'trial', 'access', 'skyuse'].includes(name)
             ? 'disabled'
             : '',
         ),
       )
       .join('')}</nav>
     <div class="grow"></div>
-    <div class="sidefoot"><span>${t('Desktop client', 'Desktop-Client')}</span><strong>${e(env.os)} · ${e(env.arch)}</strong>
-    <span>Eclipse v${e(env.version)} &nbsp; · &nbsp; MIT</span></div>
+    <div class="sidefoot">${button('updates', 'Updates', 'download', 'updateLink ' + (view === 'updates' ? 'active' : 'flat'), fresh ? 'disabled' : '')}
+    <span>Eclipse v${e(env.version)} · ${e(env.arch)} · MIT</span></div>
   </aside>`
 }
 function metric(name, val, kind) {
@@ -637,6 +643,7 @@ function assistantView() {
       : t('CLI not found', 'CLI nicht gefunden')
     : t('Not checked', 'Ungeprüft')
   return `${subtitle(text('assistant'), t('Use your subscription through the official CLI. You approve its actions in your own terminal.', 'Nutze dein Abo über die offizielle CLI. Du bestätigst die Schritte im eigenen Terminal.'))}
+    ${button('assisted', t('Find and add new connections', 'Neue Verbindungen erkennen und hinzufügen'), 'spark', 'assistCTA')}
     <div class="tabs">${button('codex', 'Codex', 'terminal', assistant === 'codex' ? 'active' : '')}${button('claude', 'Claude Code', 'terminal', assistant === 'claude' ? 'active' : '')}</div>
     <div class="spread account"><strong>${e(state)}</strong><div class="actions">${button('checkCli', t('Check CLI', 'CLI prüfen'), 'refresh', 'small')}${button('login', t('Sign in', 'Anmelden'), 'key', 'small')}</div></div>
     ${login && !login.installed ? notice(t('Install the official CLI and reopen Eclipse. ', 'Offizielle CLI installieren und Eclipse neu öffnen. ') + (assistant === 'codex' ? 'developers.openai.com/codex/cli' : 'code.claude.com/docs/en/setup')) : ''}
@@ -677,20 +684,50 @@ function compact() {
 let draftKey,
   keyOrigin = '',
   agentBrief = ''
-const place = (hidden = false) =>
+const place = (hidden = false, passive = false) =>
   invoke('layout', {
     bar: view === 'bar',
     monitor: lib.monitor,
     position: lib.position,
     pinned: lib.pinned,
-    width: isSpark(active()) ? stripWidth(lib) : barWidth(lib),
+    width: isSpark(active()) ? stripWidth(lib, tools.sky) : barWidth(lib),
     compact: isSpark(active()) && lib.sparkBar.compact,
     hidden,
+    passive,
   })
 const save = (next) =>
   invoke('save_library', { library: next }).then(() => {
     lib = next
   })
+const tools = createDesktopTools({
+  t,
+  invoke,
+  render,
+  choose,
+  place,
+  save,
+  explain,
+  refreshView,
+  snapshot: () => ({
+    lib,
+    view,
+    env,
+    info,
+    dragging,
+    signedIn: login?.signedIn,
+    working: busy || spark.pending,
+  }),
+  async installProfiles(count) {
+    resetDraft()
+    view = 'overview'
+    request++
+    checking = false
+    render()
+    spark.refreshTray()
+    say(t('Added profiles', 'Profile hinzugefügt') + ' · ' + count)
+    await inspect(true)
+  },
+})
 const spark = createSpark({
   t,
   invoke,
@@ -712,6 +749,7 @@ const spark = createSpark({
     env,
     detected,
     report,
+    sky: tools.sky,
     mark,
     field,
     formFooter,
@@ -753,6 +791,9 @@ function render() {
   }
   const page = {
     welcome,
+    assisted: () => discoveryView({ t, lib, flow: tools.flow, assistant, login, button, notice }),
+    skyuse: () => skyView(tools.sky, t, button),
+    updates: () => updateView({ t, env, updates: tools.updates, button, notice }),
     overview: isSpark(active()) ? () => spark.show('dashboard') : overview,
     models: () => spark.show('editor'),
     trial: () => spark.show('trialView'),
@@ -764,7 +805,12 @@ function render() {
     appearance,
   }[view]()
   root.innerHTML =
-    heading() + (view === 'welcome' ? page : `<div class="shell">${sidebar()}<main>${page}</main></div>`)
+    heading() +
+    (['welcome', 'assisted'].includes(view)
+      ? page
+      : view === 'updates' && !active()
+        ? `<main class="firstUpdates">${page}${button('back', t('Back', 'Zurück'), 'back', 'flat')}</main>`
+        : `<div class="shell">${sidebar()}<main>${page}</main></div>`)
   if (view === 'assistant') {
     agentBrief = ''
     invoke('setup_brief', { profile: current() })
@@ -781,8 +827,8 @@ function render() {
 }
 function refreshView() {
   if (dialog.open || dragging) return
-  if (isSpark(active())) {
-    if (['overview', 'bar', 'models', 'access', 'trial'].includes(view)) {
+  if (isSpark(active()) || view === 'skyuse') {
+    if (['overview', 'bar', 'models', 'access', 'trial', 'skyuse'].includes(view)) {
       if (view === 'trial' && (document.activeElement?.tagName === 'TEXTAREA' || spark.pending === 'trial'))
         return
       if (view !== 'bar' && ['INPUT', 'SELECT'].includes(document.activeElement?.tagName)) return
@@ -834,6 +880,15 @@ function resetDraft() {
 }
 async function go(next) {
   const wasBar = view === 'bar'
+  if (next === 'assistant' && current()?.kind === 'endpoint' && !current().controller) next = 'assisted'
+  if (next === 'assisted') {
+    if (spark.pending) return say(explain('busy'), true)
+    if (!collect()) return
+    login = null
+    view = next
+    render()
+    return doAgent('checkCli')
+  }
   if (next === 'welcome') {
     startKind =
       !lib.profiles.some(isSpark) && env.os === 'windows' && (env.sparkInstalled || spark.device.n1x)
@@ -848,7 +903,7 @@ async function go(next) {
       apiOnlyChosen = draft.kind === 'endpoint' && !draft.controller
     }
     if (next === 'assistant' && draft.kind === 'endpoint' && !draft.controller) next = 'connection'
-  } else if (!['welcome'].includes(next)) {
+  } else if (!['welcome', 'updates'].includes(next)) {
     if (!active()) return
     resetDraft()
   }
@@ -1011,7 +1066,7 @@ async function doAgent(action) {
     login = null
     say(t('Checking the local CLI…', 'Lokale CLI wird geprüft…'))
     const status = await invoke('assistant_status', { agent: provider })
-    if (provider === assistant && view === 'assistant') {
+    if (provider === assistant && ['assistant', 'assisted'].includes(view)) {
       login = status
       render()
       $('#notice').hidden = true
@@ -1035,7 +1090,7 @@ async function doAgent(action) {
     )
       return
   }
-  await invoke('assistant_open', { profile: current(), agent: provider, action })
+  await invoke('assistant_open', { profile: view === 'assisted' ? null : current(), agent: provider, action })
   say(t('Continue in the terminal, then check again.', 'Im Terminal fortfahren und danach erneut prüfen.'))
 }
 async function handle(action, button) {
@@ -1043,7 +1098,26 @@ async function handle(action, button) {
   if (busy && !['minimize', 'language'].includes(action))
     return say(t('Wait for the current operation.', 'Aktuellen Vorgang abwarten.'))
   if (action.startsWith('sp-')) return spark.handle(action.slice(3), button)
+  if (action.startsWith('update-')) return tools.update(action.slice(7), button.dataset.value)
   switch (action) {
+    case 'begin-connections':
+      return tools.launch(assistant)
+    case 'read-connections':
+      return tools.readReply()
+    case 'accept-connections':
+      return tools.accept()
+    case 'cancel-connections':
+      await tools.finish()
+      return go('welcome')
+    case 'discover-back':
+      if (tools.flow.starting) return
+      if (draft) {
+        view = 'connection'
+        return render()
+      }
+      return go('welcome')
+    case 'sky-refresh':
+      return tools.checkSky()
     case 'language':
       if (!collect()) return
       lib.language = lib.language === 'en' ? 'de' : 'en'
@@ -1188,6 +1262,10 @@ async function handle(action, button) {
     case 'claude':
       assistant = action
       login = null
+      if (view === 'assisted') {
+        render()
+        return doAgent('checkCli')
+      }
       return render()
     case 'login':
     case 'setup':
@@ -1225,6 +1303,9 @@ async function handle(action, button) {
     case 'models':
     case 'access':
     case 'services':
+    case 'assisted':
+    case 'skyuse':
+    case 'updates':
     case 'bar':
     case 'overview':
     case 'appearance':
@@ -1246,6 +1327,7 @@ root.addEventListener('submit', (ev) => {
   storeProfile().catch(fail)
 })
 root.addEventListener('input', (ev) => {
+  if (ev.target.id === 'connection-request') tools.flow.description = ev.target.value
   spark.input(ev.target)
   if (ev.target.name === 'target' && draft?.controller) {
     foundServices = []
@@ -1334,13 +1416,19 @@ root.addEventListener('mousedown', async (ev) => {
 async function init() {
   env = await invoke('read_library')
   lib = env.library || lib
+  await tools.update('startup')
+  if (tools.updates.installing) return
   lib.sparkBar ||= blankLibrary(lib.language).sparkBar
   await spark.listen()
   if (!active() && env.os === 'windows') await spark.detect()
   startKind =
     env.os === 'windows' && (env.sparkInstalled || spark.device.n1x) ? 'spark' : localKind(env.os) || 'ssh'
   view = active() ? (lib.bar ? 'bar' : 'overview') : 'welcome'
-  if (
+  if (!active() && (env.target === 'assisted' || (!env.target && env.assistant))) {
+    if (env.language) lib.language = env.language === '1031' ? 'de' : 'en'
+    assistant = env.assistant || 'codex'
+    view = 'assisted'
+  } else if (
     !active() &&
     env.target &&
     ['ssh', localKind(env.os), 'endpoint', ...(env.os === 'windows' ? ['spark'] : [])].includes(env.target)
@@ -1349,7 +1437,7 @@ async function init() {
     assistant = env.assistant || 'codex'
     startKind = env.target
     draft = newDraft(startKind)
-    view = env.assistant && startKind === 'wsl' ? 'assistant' : 'connection'
+    view = 'connection'
   }
   await displayInfo()
   const requested = env.profilesRequested || spark.profilesRequested
@@ -1360,6 +1448,9 @@ async function init() {
   const quiet = env.trayRequested || (env.startup && isSpark(active()) && lib.sparkBar.minimized)
   await place(Boolean(active() && !requested && quiet && spark.tray))
   if (active()) inspect(true)
+  if (view === 'assisted') doAgent('checkCli').catch(fail)
+  tools.checkSky().catch(() => {})
+  tools.watch()
   let last = Date.now()
   setInterval(() => {
     const n1x = isSpark(active())

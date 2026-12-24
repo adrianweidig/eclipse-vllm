@@ -1,5 +1,6 @@
 import { escape as e, asPercent } from './state.mjs'
 import { icon as icon } from './icons.mjs'
+import { skyChip, skyTitle, skyCard } from './skyuse.mjs'
 import {
   Q,
   M,
@@ -29,7 +30,13 @@ import {
 
 const disabled = (condition) => (condition ? 'disabled' : '')
 const chosen = (value) => (value ? 'selected' : '')
-const keyNames = (t) => ({ ...names, vram: 'VRAM', shared: t('Shared', 'Geteilt'), ram: 'RAM' })
+const keyNames = (t) => ({
+  ...names,
+  skyuse: 'SkyUse',
+  vram: 'VRAM',
+  shared: t('Shared', 'Geteilt'),
+  ram: 'RAM',
+})
 const fmt = (n, lib, d = 1) =>
   Number.isFinite(n)
     ? n.toLocaleString(lib.language, { minimumFractionDigits: d, maximumFractionDigits: d })
@@ -147,6 +154,7 @@ export function tooltip(ctx) {
     numbers(ctx)
       .map((m) => m.title + ' ' + m.amount + ' GiB')
       .join(' · '),
+    ...(ctx.sky ? [skyTitle(ctx.sky, t)] : []),
   ].join('\n')
 }
 const condition = (r, t) =>
@@ -164,8 +172,9 @@ export function strip(ctx) {
         const v = variantFor(id, r),
           on = ready(r, v),
           opt = saved(r, v)
-        const title = id === D ? 'Decision' : names[id]
-        const details = precision(v) + ' · ' + size(opt.context_window || 8192)
+        const title = id === D ? (ctx.sky ? 'NVIDIA' : 'Decision') : names[id]
+        const details =
+          id === D && ctx.sky ? 'Decision · FP4' : precision(v) + ' · ' + size(opt.context_window || 8192)
         const play = on ? t('Quick test', 'Kurztest') : t('Start', 'Start')
         return `<div class="spSlot c${families.indexOf(id)} ${on ? 'isOn' : ''}">
       <button data-act="sp-model" data-value="${id}" title="${names[id]} · ${t('Settings', 'Einstellungen')}">
@@ -174,6 +183,7 @@ export function strip(ctx) {
        </div>`
       })
       .join('')}
+    ${visible('skyuse') ? skyChip(ctx.sky, t) : ''}
     <div class="spBarActions">
     ${tiny('sp-stop', t('Stop models', 'Modelle stoppen'), 'stop', !r || !!r.error || r.desired !== 'on' || pending === 'stop', 'danger')}
     ${tiny('overview', t('Models', 'Modelle'), 'dash')}
@@ -190,6 +200,7 @@ export function strip(ctx) {
 }
 
 export function appearance(ctx) {
+  const available = optional.filter((k) => k !== 'skyuse' || ctx.sky)
   const { t, lib, info, select, button } = ctx,
     b = lib.sparkBar
   const check = (key, title, on) =>
@@ -199,7 +210,7 @@ export function appearance(ctx) {
     'Ziehe das Logo auf einen anderen Bildschirm. Ausgeblendete Modelle laufen weiter.',
   )}</p>
   <div class="spPreview"><div class="grip">${ctx.mark}<strong>Eclipse</strong></div>
-  ${optional
+  ${available
     .filter((k) => !b.hidden.includes(k))
     .map((k) => `<span>${k === D ? 'Decision' : keyNames(t)[k]}</span>`)
     .join('')}${icon('tune')}</div>
@@ -207,7 +218,7 @@ export function appearance(ctx) {
     <div class="spRow">${check('pinned', t('Always on top', 'Im Vordergrund'), lib.pinned)}${check('compact', t('Compact', 'Kompakt'), b.compact)}${check('minimized', t('Hide at login', 'Bei Anmeldung ausblenden'), b.minimized)}</div>
     <label class="spRange"><span>${t('Transparency', 'Transparenz')}</span><input type="range" min="0" max="75" step="1" data-pref="transparency" value="${b.transparency}"><output id="spPercent">${b.transparency}%</output></label>
     <div class="spread"><strong>${t('Visible items', 'Sichtbare Elemente')}</strong><div class="actions">${ctl('minimal', 'Minimal', '', 'small flat')}${ctl('all', t('Show all', 'Alle anzeigen'), '', 'small flat')}</div></div>
-    <div class="spRow optional">${optional.map((k) => check(k, keyNames(t)[k], !b.hidden.includes(k))).join('')}</div>
+    <div class="spRow optional">${available.map((k) => check(k, keyNames(t)[k], !b.hidden.includes(k))).join('')}</div>
   </form>
   <footer>${button('center', t('Center', 'Zentrieren'), 'desktop', 'flat')}${button('bar', t('Show bar', 'Leiste anzeigen'), 'bar', 'primary')}</footer>`
 }
@@ -262,7 +273,7 @@ export function dashboard(ctx) {
   const title = gaming
     ? t('Gaming pause', 'Gaming-Pause')
     : on
-      ? active + (paired ? ' + Decision' : '')
+      ? active + (paired ? (ctx.sky ? ' + NVIDIA Decision' : ' + Decision') : '')
       : t('Local models', 'Lokale Modelle')
   const headline = device.installed_bytes
     ? fmt(device.installed_bytes / gib, lib, 0) + ' GiB'
@@ -286,6 +297,7 @@ export function dashboard(ctx) {
     ${download(ctx)}
     <div class="spHead"><h4>${t('Models', 'Modelle')}</h4><span class="spQueue">${e(r.active ?? '—')} ${t('active', 'aktiv')} &nbsp; · &nbsp; ${e(r.queued ?? '—')} ${t('queued', 'wartend')}${tiny('discover', t('Refresh', 'Aktualisieren'), 'refresh', false, 'flat')}</span></div>
     <div class="spList">${families.map((id) => modelButton(ctx, id)).join('')}</div>
+    ${skyCard(ctx.sky, t)}
     <div class="spFoot">
       ${ctl('access', t('API access', 'API-Zugang'), 'key', 'small')}
       ${ctl('display', t('Display', 'Display') + ' ' + (r.keep_display ? t('on', 'an') : t('auto', 'auto')), 'desktop', 'small ' + (r.keep_display ? 'enabled' : ''), !!error || !!pending)}

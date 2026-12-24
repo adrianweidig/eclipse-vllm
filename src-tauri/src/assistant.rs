@@ -148,7 +148,7 @@ fn cli_command(path: &Path, args: &[&str], visible: bool) -> Command {
     cmd
 }
 
-fn folder(root: &Path) -> Result<PathBuf> {
+pub(super) fn folder(root: &Path) -> Result<PathBuf> {
     std::fs::create_dir_all(root).map_err(|_| "folder")?;
     let dir = tempfile::Builder::new()
         .prefix("session-")
@@ -180,15 +180,31 @@ pub fn status(agent: Assistant, root: &Path) -> Result<Value> {
     Ok(json!({"installed":true, "signedIn":logged}))
 }
 
-pub fn launch(agent: Assistant, action: Action, root: &Path, profile: &Profile) -> Result<()> {
+pub fn launch(
+    agent: Assistant,
+    action: Action,
+    root: &Path,
+    profile: Option<&Profile>,
+) -> Result<()> {
     if action == Action::Status {
         return Err("invalid".into());
     }
+    let data = match action {
+        Action::Setup => Some(brief(profile.ok_or("invalid")?)?),
+        _ => None,
+    };
+    open_in(agent, action, folder(root)?, data.as_deref())
+}
+
+pub(super) fn open_in(
+    agent: Assistant,
+    action: Action,
+    cwd: PathBuf,
+    brief: Option<&str>,
+) -> Result<()> {
     let path = agent.program().ok_or("cli_missing")?;
     let args = agent.args(action);
-    let cwd = folder(root)?;
-    if action == Action::Setup {
-        let data = brief(profile)?;
+    if let Some(data) = brief {
         std::fs::write(cwd.join("ECLIPSE-SETUP.md"), data).map_err(|_| "folder")?;
     }
     #[cfg(windows)]

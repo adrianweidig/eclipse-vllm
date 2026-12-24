@@ -134,8 +134,13 @@ pub fn layout(
     width: u32,
     hidden: Option<bool>,
     compact: Option<bool>,
+    passive: Option<bool>,
 ) -> Result<()> {
-    let hide = hidden.unwrap_or_default() && window.app_handle().tray_by_id(TRAY).is_some();
+    // A companion appearing or disappearing may resize the strip. A stale
+    // visibility sample must never hide, reveal or focus the user's window.
+    let passive = passive.unwrap_or_default();
+    let hide =
+        !passive && hidden.unwrap_or_default() && window.app_handle().tray_by_id(TRAY).is_some();
     if hide {
         window.hide().map_err(|_| "display")?;
     }
@@ -146,7 +151,7 @@ pub fn layout(
         .find(|m| key(m) == monitor)
         .or_else(|| window.primary_monitor().ok().flatten());
     let Some(m) = target else {
-        return if hide {
+        return if hide || passive {
             Ok(())
         } else {
             window.show().map_err(|_| "display".into())
@@ -156,7 +161,7 @@ pub fn layout(
     let scale = m.scale_factor();
     let (w, h) = if bar {
         (
-            width.clamp(350, 1100),
+            width.clamp(350, 1240),
             if compact == Some(true) { 56 } else { 64 },
         )
     } else {
@@ -173,16 +178,18 @@ pub fn layout(
         } else {
             ((area.size.height - height) / 2) as i32
         };
-    window
-        .set_always_on_top(bar && pinned)
-        .map_err(|_| "display")?;
+    if !passive {
+        window
+            .set_always_on_top(bar && pinned)
+            .map_err(|_| "display")?;
+    }
     window
         .set_position(PhysicalPosition::new(x, y))
         .map_err(|_| "display")?;
     window
         .set_size(PhysicalSize::new(width, height))
         .map_err(|_| "display")?;
-    if !hide {
+    if !hide && !passive {
         window.show().map_err(|_| "display")?;
     }
     Ok(())

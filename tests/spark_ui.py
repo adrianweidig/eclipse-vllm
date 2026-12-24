@@ -16,6 +16,11 @@ const base = {
     model_options:{"nvfp4-256k":{ssd_offload:true,with_decision:true}},
 };
 window.demo={...base};
+fake.sky={source:'managed',enabled:true,onDemand:true,
+    decision:{model:'Cloudflare/clef-flash',protocol:'systemone',service:'ready'},
+    grounding:{model:'eschatialabs/Deixis-4B',protocol:'openai',service:'unreachable'},
+    planner:{model:'Qwen/Qwen2.5-VL-32B-Instruct',protocol:'openai',service:'timeout'},
+    otherProfiles:['vllm-sr/d3-flash'],schedule:{parallel:8,limit:16,stagger:50,target:780}};
 window.historyActions=[];
 __TAURI__.event={listen:(name,fn)=>{delta[name]=fn}};
 window.signal=payload=>delta['eclipse-tray']({payload});
@@ -116,9 +121,21 @@ def smoke(lang, browser, directory, fresh=False):
         snap("spark")
         fit()
         assert page.locator(".spCard.isOn").count() == 2
+        assert page.locator(".skyCard .confirmed").count() == 1
+        act("skyuse")
+        fit()
+        assert "780 ms" in page.locator(".skyDetail").inner_text()
+        assert "vllm-sr/d3-flash" in page.locator(".skyDetail").inner_text()
+        snap("skyuse")
+        page.evaluate("fake.sky.decision.service='unreachable'")
+        act("sky-refresh")
+        page.wait_for_selector(".skyTag.confirmed", state="detached")
+        act("overview")
         assert "KV 14%" in page.locator(".spHeroStats").inner_text()
         width = bar()
         assert page.locator(".spSlot").count() == 3
+        assert page.locator(".skyChip").count() == 1
+        assert page.locator(".skyChip.confirmed").count() == 0
         assert page.locator(".spSlot strong,.spSlot small").evaluate_all(
             "els=>els.every(e=>e.scrollWidth<=e.clientWidth+1)"
         )
@@ -129,6 +146,7 @@ def smoke(lang, browser, directory, fresh=False):
         fit()
         act("sp-minimal")
         assert bar() < width and page.locator(".spSlot").count() == 0
+        assert page.locator(".skyChip").count() == 0
         expand("appearance")
         act("sp-all")
         page.uncheck("[data-pref=compact]")

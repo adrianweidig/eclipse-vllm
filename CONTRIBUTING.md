@@ -20,17 +20,17 @@ cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D w
 
 The host tests use mocks. The Rust API tests use a temporary loopback HTTP server. The optional CLI account, N1X telemetry, installed supervisor and WSL integration tests are ignored by default. On suitable Windows hardware, select each explicitly by its test name. The WSL probe requires `ECLIPSE_SMOKE_WSL` set to the distribution name and a working local Docker engine. It uses a temporary Linux home.
 
-For the interface tests, install Playwright for Python with Chromium in an isolated environment. Run `python tests/ui_smoke.py` and `python tests/spark_ui.py`. Both use synthetic IPC responses. Pass `--screenshots` to refresh the previews. The Spark test also accepts a staging directory for English and German captures. Review images before publishing them.
+For the interface tests, install Playwright for Python with Chromium in an isolated environment. Run `python tests/ui_smoke.py`, `python tests/spark_ui.py` and `python tests/desktop_ui.py`. They use synthetic IPC responses. Pass `--screenshots` to refresh the previews. The Spark and desktop tests accept a staging directory for English and German captures. Review images before publishing them.
 
 ## Build a package
 
 ```sh
 npm run build -- --ci --bundles nsis -- --locked
-npm run build -- --ci --bundles deb -- --locked
+npm run build -- --ci --bundles deb,appimage -- --locked
 npm run build -- --ci --target universal-apple-darwin --bundles dmg -- --locked
 ```
 
-Choose the command matching your build host. Universal Mac builds require both Apple Rust targets. See the [package workflow](.github/workflows/packages.yml) for examples. The workflow only produces artifacts and has read-only repository permissions. Publishing is a separate maintainer action.
+Choose the command matching your build host. Universal Mac builds require both Apple Rust targets. See the [package workflow](.github/workflows/packages.yml) for examples. The workflow only produces artifacts and has read-only repository permissions. Publishing is a separate maintainer action. See [release signing and the updater contract](docs/updates.md#publish-a-release) before distributing a build or a fork.
 
 If GitHub cannot allocate a macOS Arm runner, choose **Rebuild only the universal Mac package on an Intel runner** in the manual workflow. This skips Windows and Linux. Both Mac build hosts produce the same two target architectures. The workflow verifies the signature and both slices inside the mounted disk image.
 

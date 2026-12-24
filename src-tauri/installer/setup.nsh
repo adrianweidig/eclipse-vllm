@@ -22,15 +22,16 @@ Function EclipseOptions
   ${EndIf}
   ${If} $LANGUAGE == 1031
     !insertmacro MUI_HEADER_TEXT "Eclipse einrichten" "Wähle die Verbindung und optional einen KI-Assistenten."
-    ${NSD_CreateLabel} 0 2u 100% 12u "Wo läuft vLLM?"
+    ${NSD_CreateLabel} 0 2u 100% 12u "Verbindung wählen oder vom Assistenten ermitteln lassen"
     Pop $0
   ${Else}
     !insertmacro MUI_HEADER_TEXT "Set up Eclipse" "Choose a connection and an optional CLI assistant."
-    ${NSD_CreateLabel} 0 2u 100% 12u "Where does vLLM run?"
+    ${NSD_CreateLabel} 0 2u 100% 12u "Choose a connection or let the assistant identify it"
     Pop $0
   ${EndIf}
   ${NSD_CreateDropList} 0 17u 100% 90u ""
   Pop $EclipseTargetBox
+  ${NSD_CB_AddString} $EclipseTargetBox "AI-assisted setup  /  KI-Erkennung"
   ${NSD_CB_AddString} $EclipseTargetBox "Windows + WSL 2"
   ${NSD_CB_AddString} $EclipseTargetBox "RTX Spark N1X  /  ASUS ProArt"
   ${NSD_CB_AddString} $EclipseTargetBox "SSH  /  DGX Spark  /  Linux"
@@ -62,7 +63,9 @@ FunctionEnd
 Function EclipseSelection
   StrCpy $EclipseTarget "wsl"
   ${NSD_GetText} $EclipseTargetBox $0
-  ${If} $0 == "SSH  /  DGX Spark  /  Linux"
+  ${If} $0 == "AI-assisted setup  /  KI-Erkennung"
+    StrCpy $EclipseTarget "assisted"
+  ${ElseIf} $0 == "SSH  /  DGX Spark  /  Linux"
     StrCpy $EclipseTarget "ssh"
   ${ElseIf} $0 == "RTX Spark N1X  /  ASUS ProArt"
     StrCpy $EclipseTarget "spark"

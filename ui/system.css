@@ -1,0 +1,350 @@
+/* Desktop integrations use the same surfaces as the model controls. */
+nav {
+  gap: 4px;
+  margin-top: 7px;
+}
+nav button {
+  min-height: 40px;
+}
+.sidefoot {
+  padding: 9px 0 0;
+  gap: 7px;
+}
+.sidefoot > span {
+  padding-left: 11px;
+}
+.sidefoot .updateLink {
+  justify-content: flex-start;
+  gap: 11px;
+}
+.updateLink,
+.grip {
+  position: relative;
+}
+.hasUpdate .updateLink::after,
+.hasUpdate .grip::before {
+  content: '';
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--hot);
+  box-shadow: 0 0 0 2px var(--base);
+}
+.hasUpdate .updateLink::after {
+  right: 6px;
+  top: 6px;
+}
+.hasUpdate .grip::before {
+  left: 1px;
+  top: 2px;
+}
+.assistCTA {
+  display: flex;
+  justify-content: flex-start;
+  gap: 12px;
+  min-height: 43px;
+  background: linear-gradient(110deg, #25395e, #202842 58%, #36263b);
+  color: #e4ecff;
+  border: 1px solid #435580;
+  border-radius: 12px;
+}
+.assistCTA svg {
+  color: #ffb389;
+}
+.assistCTA:hover:enabled {
+  border-color: #8194cb;
+  background-color: #253548;
+}
+.discoverPage,
+.firstUpdates {
+  flex: 1;
+  padding: 32px max(36px, calc((100% - 720px) / 2));
+  background: radial-gradient(ellipse at 86% 0%, #232d4a9c, transparent 58%);
+}
+.discoverHeader,
+.agentBadge,
+.connectionWait,
+.connectionResult,
+.skyCard {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+}
+.discoverHeader {
+  margin: 3px 0 9px;
+}
+.discoverHeader .badgeIcon {
+  color: #ffb184;
+  border-color: #5f4959;
+  background: #392635;
+}
+.discoverHeader h2 {
+  margin-top: 4px;
+  font-size: 26px;
+}
+.discoverPage p,
+.skyDetail p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.goalField {
+  display: grid;
+  gap: 9px;
+  font-weight: 600;
+}
+.goalField textarea {
+  color: inherit;
+  font-weight: 400;
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1.5;
+  background: var(--base);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  height: 107px;
+  resize: vertical;
+}
+.goalField textarea::placeholder {
+  color: #8798b9;
+}
+.goalField textarea:focus {
+  outline: 2px solid #8dacde;
+}
+.agentBadge {
+  color: var(--blue);
+  font-weight: 600;
+}
+.agentBadge span {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  margin-left: auto;
+}
+.discoveryResults,
+.updateModes,
+.roleList {
+  border: 1px solid var(--border);
+  background: #101a2d;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.connectionResult,
+.connectionWait {
+  padding: 16px;
+}
+.discoveryResults .connectionResult + .connectionResult,
+.roleList > div + div,
+.updateModes > button + button {
+  border-top: 1px solid var(--border);
+}
+.connectionResult > svg,
+.connectionWait > svg {
+  color: var(--blue);
+  flex-shrink: 0;
+}
+.connectionResult > span,
+.skyCard > span:nth-child(2),
+.updateModes > button > span:last-child {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.connectionResult small,
+.updateModes small,
+.skyCard small,
+.roleList small,
+.sysGrid small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.connectionWait {
+  padding: 26px;
+  border: 1px dashed #425476;
+  border-radius: 14px;
+}
+.connectionWait p {
+  margin-top: 5px;
+}
+.discoverPage footer {
+  margin-top: auto;
+}
+.discoverPage .sysError,
+.sysError {
+  color: var(--red);
+}
+.updatesPage,
+.skyDetail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.updateModes button {
+  width: 100%;
+  min-height: 74px;
+  gap: 14px;
+  justify-content: flex-start;
+  text-align: left;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  padding: 12px 18px;
+  white-space: normal;
+}
+.updateModes button[aria-pressed='true'] {
+  background: #192b47;
+}
+.updateModes button[aria-pressed='true'] .radio {
+  color: var(--blue);
+  border-color: #83a6da;
+}
+.packageRow {
+  gap: 12px;
+  color: var(--green);
+}
+.skyChip {
+  display: flex;
+  flex: 0 0 111px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  text-align: left;
+  padding: 4px 9px;
+  gap: 1px;
+  color: #d5c7ff;
+  background: #24243e;
+  border: 1px solid #45416b;
+  border-radius: 9px;
+  min-height: 40px;
+}
+.dense .skyChip {
+  flex-basis: 97px;
+  padding: 3px 7px;
+  min-height: 36px;
+}
+.skyChip strong {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.skyChip b {
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #aaa1cd;
+}
+.skyChip small {
+  color: #bccbe6;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.skyChip.confirmed b {
+  background: var(--green);
+}
+.skyChip.confirmed {
+  border-color: #676296;
+}
+.skyCard {
+  justify-content: flex-start;
+  padding: 9px 16px;
+  gap: 13px;
+  background: linear-gradient(110deg, #1f2140, #131c2f);
+  border: 1px solid #353d5d;
+  min-height: 61px;
+  border-radius: 13px;
+}
+.skyCard > span:nth-child(2) {
+  gap: 1px;
+}
+.skyCard > svg {
+  color: var(--muted);
+}
+.skyGlyph {
+  display: grid;
+  place-items: center;
+  color: #d2bfff;
+  height: 32px;
+  width: 32px;
+}
+.skyTag {
+  color: #c8b7fa;
+  font-weight: 600;
+  margin-left: auto;
+  font-size: 12px;
+  border-radius: 12px;
+  background: #8577bd20;
+  padding: 4px 10px;
+}
+.skyTag.confirmed {
+  color: var(--green);
+  background: #1b614f47;
+}
+.spDash:has(.skyCard) {
+  gap: 12px;
+}
+.skyDetail {
+  gap: 10px;
+}
+.skyDetail .spHero {
+  background-color: #1a2039;
+  padding: 14px 18px;
+}
+.skyDetail .note {
+  padding-block: 8px;
+}
+.skyDetail .spHero h2 {
+  font-size: 24px;
+  margin: 9px 0 3px;
+  overflow-wrap: anywhere;
+}
+.sysGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.sysGrid div {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  padding: 10px 13px;
+  background: var(--mid);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.sysGrid strong {
+  font-size: 14px;
+  color: #d4e4ff;
+}
+.roleList > div {
+  display: grid;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  grid-template-columns: 1fr 1.65fr 1.2fr;
+  font-size: 12px;
+}
+.roleList > div strong {
+  overflow-wrap: anywhere;
+}
+.roleList > div small {
+  text-align: right;
+}
+.spPreview {
+  overflow-x: auto;
+}
+.spPreview span {
+  white-space: nowrap;
+}
