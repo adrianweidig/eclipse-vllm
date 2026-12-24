@@ -37,7 +37,7 @@ The [N1X family](https://www.nvidia.com/en-us/products/rtx-spark/specifications/
 
 ### SkyUse on Windows
 
-If SkyUse is installed, Eclipse shows its vision model separately from **NVIDIA Decision**, the text ranker. A click on SkyUse opens the model, service and scheduling details. **Ready** requires the expected model ID from a local API. **On demand** means SkyUse manages that profile and can release it between sessions. An external endpoint is never contacted. Hide the chip under **Bar settings** if you prefer a shorter strip.
+If SkyUse is installed, Eclipse shows its vision model separately from **NVIDIA Decision**, the text ranker. A click on SkyUse opens the model, service and scheduling details. **Ready** requires the expected model ID from a local API. **On demand** means SkyUse manages that profile and can release it between sessions. External SkyUse endpoints are never contacted. Hide the chip under **Control bar** if you prefer a shorter strip.
 
 <details><summary>See the SkyUse status panel</summary>
 

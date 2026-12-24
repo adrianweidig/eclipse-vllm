@@ -39,6 +39,38 @@ test('SkyUse changes resize the strip passively and leave editing and visibility
 
 const t = (en) => en
 const noop = () => ''
+
+test('A pending initial probe must not delay the first on-demand transition', async (ctx) => {
+  ctx.mock.timers.enable({ apis: ['Date', 'setInterval', 'setTimeout'], now: 1 })
+  const lib = { ...blankLibrary('de'), active: 'local', profiles: [{ id: 'local', kind: 'spark' }] }
+  const state = { lib, env: { os: 'windows' }, view: 'bar', info: { visible: true } }
+  let probes = 0
+  const tools = createDesktopTools({
+    snapshot: () => state,
+    place: noop,
+    refreshView: noop,
+    invoke: async (method) => {
+      assert.equal(method, 'skyuse_status')
+      return { source: 'managed', decision: { service: ++probes === 1 ? 'ready' : 'unreachable' } }
+    },
+  })
+  const pending = tools.checkSky()
+  tools.watch()
+  await pending
+  ctx.mock.timers.tick(4999)
+  assert.equal(probes, 1)
+  ctx.mock.timers.tick(1)
+  await Promise.resolve()
+  assert.equal(tools.sky.decision.service, 'unreachable')
+  assert.equal(probes, 2)
+  state.info.visible = false
+  ctx.mock.timers.tick(29000)
+  assert.equal(probes, 2)
+  state.info.visible = true
+  ctx.mock.timers.tick(1000)
+  assert.equal(probes, 3)
+})
+
 const api = { id: 'api', name: 'Lab', kind: 'endpoint', url: 'https://gpu.example.org/v1' }
 const host = { id: 'dgx', kind: 'ssh', target: 'spark-lab', port: 8100 }
 

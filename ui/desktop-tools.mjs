@@ -15,12 +15,14 @@ export function createDesktopTools({
 }) {
   const flow = { description: '', id: null, result: null, error: '', starting: false }
   let sky = null,
+    lastSky = 0,
     readingSky = false,
     readingReply = false
   let updates = { mode: 'manual', supported: false }
   async function checkSky() {
     if (readingSky || snapshot().env.os !== 'windows') return
     readingSky = true
+    lastSky = Date.now()
     const before = sky
     try {
       sky = (await invoke('skyuse_status')) || null
@@ -171,21 +173,19 @@ export function createDesktopTools({
     setTimeout(() => update('background'), 30000)
     setInterval(() => update('background'), 6 * 60 * 60 * 1000)
     if (snapshot().env.os === 'windows') {
-      let nextSky = Date.now() + (sky ? 5000 : 120000)
       setInterval(() => {
         const state = snapshot()
-        if (Date.now() >= nextSky && !state.dragging) {
-          nextSky =
-            Date.now() +
-            (!sky
-              ? 120000
-              : state.info.visible === false
-                ? 30000
-                : ['skyuse', 'overview', 'bar'].includes(state.view)
-                  ? 5000
-                  : 15000)
-          checkSky().catch(() => {})
-        }
+        // The first IPC result can arrive after this timer is installed.
+        // Re-evaluate the interval when visibility or model availability changes.
+        const delay = !sky
+          ? 120000
+          : state.info.visible === false
+            ? 30000
+            : ['skyuse', 'overview', 'bar'].includes(state.view)
+              ? 5000
+              : 15000
+        const elapsed = Date.now() - lastSky
+        if (!state.dragging && (elapsed >= delay || elapsed < 0)) checkSky().catch(() => {})
       }, 1000)
     }
     setInterval(() => {
