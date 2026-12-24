@@ -1,6 +1,43 @@
 import { escape as e } from './state.mjs'
 import { icon } from './icons.mjs'
 
+// This is an assignment, not a second model or a readiness signal.
+export const skyMotion = (s, profile) =>
+  s?.motionUsesDecision === true && profile?.kind === 'spark' && profile.sparkMode === 'supervisor'
+export const sharedVision = (s) =>
+  s?.motionOnVision === true &&
+  s.enabled === true &&
+  s.source !== 'external' &&
+  s.decision?.protocol === 'systemone'
+export const skyTasks = (s, t) => (sharedVision(s) ? t('Vision + text', 'Bild + Text') : t('Vision', 'Bild'))
+export const motionUse = (s, p, card, t) =>
+  p?.kind === 'endpoint' && card.model && s?.motionProfiles?.includes(p.id)
+    ? sharedVision(s)
+      ? t('SkyUse (vision + text)', 'SkyUse (Bild + Text)')
+      : t('SkyUse motion', 'SkyUse (Bewegung)')
+    : ''
+
+// An edited card may keep its UUID. Drop stale associations immediately,
+// including when a response was already in flight at the time of the edit.
+export function currentLinks(s, previous, current) {
+  if (!s?.motionProfiles?.length || previous === current) return s
+  const endpoint = (lib, id) => lib.profiles.find((p) => p.id === id && p.kind === 'endpoint')?.url
+  const selection = (lib, id) => lib.cards?.find((c) => c.profile === id)?.model
+  const motionProfiles = s.motionProfiles.filter(
+    (id) =>
+      endpoint(current, id) &&
+      endpoint(current, id) === endpoint(previous, id) &&
+      selection(current, id) &&
+      selection(current, id) === selection(previous, id),
+  )
+  return { ...s, motionProfiles }
+}
+
+export const decisionUse = (s, profile, t) =>
+  skyMotion(s, profile)
+    ? t('Text ranking · SkyUse motion', 'Textauswahl · SkyUse (Bewegung)')
+    : t('Text ranking', 'Textauswahl')
+
 const source = (s, t) =>
   ({
     managed: t('Managed locally · on demand', 'Lokal verwaltet · auf Abruf'),
@@ -33,12 +70,12 @@ const model = (r, t) => r?.model || t('Custom model', 'Eigenes Modell')
 const protocol = (r) =>
   r?.protocol === 'systemone' ? 'vLLM System One' : r?.protocol === 'openai' ? 'OpenAI API' : '—'
 export const skyTitle = (s, t) =>
-  ['SkyUse', s?.decision ? model(s.decision, t) : null, source(s, t), service(s?.decision, t)]
+  ['SkyUse', s?.decision ? model(s.decision, t) : null, skyTasks(s, t), source(s, t), service(s?.decision, t)]
     .filter(Boolean)
     .join(' · ')
 export const skySummary = (s, t) =>
   [
-    t('Vision', 'Bild'),
+    skyTasks(s, t),
     'SkyUse',
     s.decision?.model,
     s.source === 'external' ? t('External', 'Extern') : s.decision ? protocol(s.decision) : source(s, t),
@@ -61,7 +98,7 @@ export function skyChip(s, t) {
 }
 export function skyCard(s, t) {
   if (!s) return ''
-  const info = [t('Vision', 'Bild'), 'SkyUse', s.decision ? protocol(s.decision) : source(s, t)].join(' · ')
+  const info = [skyTasks(s, t), 'SkyUse', s.decision ? protocol(s.decision) : source(s, t)].join(' · ')
   return `<button class="skyCard" data-act="skyuse" title="${e(skyTitle(s, t))}"><span class="skyGlyph">${icon('vision', 20)}</span>
     <span><strong>${e(skyName(s, t))}</strong><small>${e(info)}</small></span>
     <span class="skyTag ${s.enabled && s.decision?.service === 'ready' ? 'confirmed' : ''}">${e(skyState(s, t))}</span>${icon('next')}</button>`
@@ -76,6 +113,22 @@ export function skyView(s, t, button) {
   const role = s.decision
   const live = role.service === 'ready'
   const schedule = s.schedule
+  const usageNote = [
+    sharedVision(s)
+      ? t(
+          'Images and text describing motion share one service.',
+          'Bilder und Bewegungsdaten in Textform sind demselben Dienst zugeordnet.',
+        )
+      : '',
+    s.onDemand
+      ? t(
+          'SkyUse can unload the model between sessions.',
+          'SkyUse kann das Modell zwischen Sitzungen entladen.',
+        )
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
   const extra = [
     ['grounding', t('Grounding', 'Bildlokalisierung')],
     ['planner', t('Planner', 'Planung')],
@@ -94,14 +147,14 @@ export function skyView(s, t, button) {
   return (
     header +
     `<section class="skyDetail">
-    <div class="spHero"><div class="spread"><span class="eyebrow">${t('SKYUSE  /  VISION', 'SKYUSE  /  BILD')}</span><span class="skyTag ${live && s.enabled ? 'confirmed' : ''}">${e(skyState(s, t))}</span></div>
+    <div class="spHero"><div class="spread"><span class="eyebrow">SKYUSE  /  ${e(skyTasks(s, t).toUpperCase())}</span><span class="skyTag ${live && s.enabled ? 'confirmed' : ''}">${e(skyState(s, t))}</span></div>
     <h2>${e(model(role, t))}</h2><div class="spHeroStats">${e(source(s, t))} · ${protocol(role)}</div></div>
     <div class="sysGrid">
       ${field(t('Service', 'Dienst'), service(role, t))}
       ${field(t('Model serving', 'Ladezustand'), live ? t('Ready per API', 'Laut API bereit') : t('Unconfirmed', 'Unbestätigt'))}
       ${field(t('SkyUse mode', 'SkyUse-Modus'), !s.enabled ? t('Events', 'Ereignisse') : s.onDemand ? t('On demand', 'Auf Abruf') : t('Configured', 'Konfiguriert'))}
     </div>
-    ${s.onDemand ? `<p>${t('SkyUse can release this model between sessions. A configured profile does not confirm cached weights or a running request.', 'SkyUse kann das Modell zwischen Sitzungen entladen. Aus dem Profil allein lässt sich weder der lokale Gewichtsbestand noch eine laufende Anfrage ablesen.')}</p>` : ''}
+    ${usageNote ? `<p>${e(usageNote)}</p>` : ''}
     <h4>${t('Live defaults', 'Vorgaben für Livebilder')}</h4>
     <div class="sysGrid">
     ${field(t('Parallel · limit', 'Parallel · Limit'), schedule.parallel + ' / ' + schedule.limit)}

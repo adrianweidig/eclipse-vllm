@@ -487,7 +487,7 @@ mod tests {
             .plugins
             .0
             .insert("updater".to_string(), conf["plugins"]["updater"].clone());
-        context.package_info_mut().version = Version::new(0, 2, 0);
+        context.package_info_mut().version = Version::new(0, 4, 0);
         let app = tauri::test::mock_builder()
             .plugin(tauri_plugin_updater::Builder::new().build())
             .build(context)

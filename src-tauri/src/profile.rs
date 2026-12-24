@@ -259,6 +259,15 @@ impl Profile {
 }
 
 impl Library {
+    /// Only an explicit selection can identify a particular model on a shared API.
+    #[cfg(any(windows, test))]
+    pub(super) fn selected_model(&self, id: &str) -> Option<&str> {
+        self.cards
+            .iter()
+            .find(|c| c.profile == id && !c.model.is_empty())
+            .map(|c| c.model.as_str())
+    }
+
     fn validate(&self) -> Result<()> {
         if !self.spark_bar.valid()
             || self

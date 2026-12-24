@@ -17,6 +17,7 @@ import { createSpark, sparkError } from './spark-controls.mjs'
 import { createDesktopTools } from './desktop-tools.mjs'
 import { discoveryView } from './connections.mjs'
 import {
+  barSky,
   catalog,
   cardFor,
   describe,
@@ -280,8 +281,9 @@ function welcome() {
     <div class="actions">${active() ? button('overview', t('Cancel', 'Abbrechen'), '', 'flat') : ''}${button('continue', t('Continue', 'Weiter'), 'right', 'primary reverse')}</div></footer>
   </section>`
 }
-function dot() {
-  return `<span class="pill ${report?.state === 'ready' ? 'good' : ''}"><b></b>${e(statusName())}</span>`
+function dot(tracked) {
+  const label = report?.state === 'ready' || tracked.card.model ? tracked.status : statusName()
+  return `<span class="pill ${tracked.confirmed ? 'good' : ''}"><b></b>${e(label)}</span>`
 }
 function sidebar() {
   const p = current()
@@ -410,7 +412,7 @@ function overview() {
     r = report || {},
     ready = r.state === 'ready',
     own = ['running', 'paused', 'restarting'].includes(r.container)
-  const tracked = describe(lib, p, r, t)
+  const tracked = describe(lib, p, r, t, tools.sky)
   const detail = tracked.id || t('No model detected', 'Kein Modell erkannt')
   const status = serviceStatus(p, r, busy, own, ready)
   const discovered = [
@@ -419,8 +421,8 @@ function overview() {
   return `<div class="spread"><div><div class="caption">${e(names[p.kind])} &nbsp; / &nbsp; ${e(promptTarget(p))}</div><h2>${e(p.name)}</h2></div>
       <div class="actions">${mini('discover', t('Refresh inventory', 'Modelle neu erkennen'), 'refresh', checking ? 'spin' : '')}${own && !busy ? mini('restart', t('Restart', 'Neustart'), 'power') : ''}${control(p)}</div></div>
     <div class="statusHero">
-      <div><div class="modelStatus">${dot()}${button('edit-card', roles(t)[tracked.role] + (tracked.card.model ? ' · ' + tracked.status : ''), 'tune', 'small flat', 'data-value="' + e(p.id) + '"')}</div><h3 title="${e(detail)}">${e(detail)}</h3>
-      <div class="detail">${e([r.version ? 'vLLM ' + r.version : names[p.kind], r.arch, p.kind !== 'endpoint' ? 'Port ' + p.port : null].filter(Boolean).join('   ·   '))}</div></div>
+      <div><div class="modelStatus">${dot(tracked)}${button('edit-card', roles(t)[tracked.role], 'tune', 'small flat', 'data-value="' + e(p.id) + '"')}</div><h3 title="${e(detail)}">${e(detail)}</h3>
+      <div class="detail">${e([tracked.usage, r.version ? 'vLLM ' + r.version : names[p.kind], r.arch, p.kind !== 'endpoint' ? 'Port ' + p.port : null].filter(Boolean).join('   ·   '))}</div></div>
     </div>
     <div class="metrics">${metric(t('Running', 'Aktiv'), r.active, 'blue')}${metric(t('Queued', 'Wartend'), r.waiting, 'gold')}${metric('KV cache', asPercent(r.cache * 100), 'blue')}${metric('GPU', asPercent(r.gpu), 'gold')}</div>
     ${status ? `<div class="note">${i('info')}<span>${e(status)}</span></div>` : ''}
@@ -770,7 +772,7 @@ function compact() {
   const p = active(),
     r = report || {},
     action = canControl(p, r)
-  const model = describe(lib, p, report, t)
+  const model = describe(lib, p, report, t, tools.sky)
   const chips = [
     {
       role: group(model.role),
@@ -778,8 +780,7 @@ function compact() {
     },
     ...pinSlots(cardsContext()),
   ]
-  if (tools.sky && !lib.sparkBar.hidden.includes('skyuse'))
-    chips.push({ role: 'decision', html: skyChip(tools.sky, t) })
+  if (barSky(lib, tools.sky)) chips.push({ role: 'decision', html: skyChip(tools.sky, t) })
   return `<div class="strip ${lib.sparkBar.compact ? 'dense' : 'wide'}">
     <div class="grip" data-drag title="${t('Drag to move', 'Zum Verschieben ziehen')}">${mark}<div><strong>Eclipse</strong><span class="pill ${model.confirmed ? 'good' : ''}"><b></b>${e(model.status)}</span></div></div>
     ${rail(chips, t)}
@@ -802,9 +803,8 @@ const place = (hidden = false, passive = false) =>
     width: Math.min(
       1240,
       (isSpark(active())
-        ? stripWidth(lib, tools.sky)
-        : barWidth(lib) + 66 + (tools.sky && !lib.sparkBar.hidden.includes('skyuse') ? 154 : 0)) +
-        pinLayout(lib).width,
+        ? stripWidth(lib, barSky(lib, tools.sky))
+        : barWidth(lib) + 66 + (barSky(lib, tools.sky) ? 154 : 0)) + pinLayout(lib).width,
     ),
     compact: lib.sparkBar.compact,
     hidden,
@@ -1530,8 +1530,14 @@ root.addEventListener('change', (ev) => {
     const input = form.elements.customId
     input.parentElement.hidden = !manual
     input.disabled = !manual
-    const id = manual ? input.value.trim() : form.elements.model.value || form.dataset.defaultId
-    form.elements.role.options[0].textContent = roles(t).auto + ' · ' + roles(t)[inferRole(id)]
+    const selected = manual ? input.value.trim() : form.elements.model.value
+    const id = selected || form.dataset.defaultId
+    const p = lib.profiles.find((item) => item.id === form.dataset.id)
+    const role =
+      p && selected && selected === cardFor(lib, p.id).model
+        ? describe(lib, p, null, t, tools.sky).automatic
+        : inferRole(id)
+    form.elements.role.options[0].textContent = roles(t).auto + ' · ' + roles(t)[role]
     form.elements.alias.placeholder = id.split('/').pop() || form.dataset.profile
     return
   }

@@ -4,21 +4,19 @@
 
 Eclipse steuert **vLLM** über eine schmale Desktop-Leiste. Du kannst einen Server lokal betreiben oder von Windows, macOS und Linux auf einen anderen Rechner zugreifen. Die Bedienoberfläche ist auf Deutsch und Englisch verfügbar.
 
-![Kompakte Eclipse-Leiste auf RTX Spark N1X mit Beispieldaten](assets/spark-bar-de.png)
+![Chat auf einem DGX Spark und ein angeheftetes Bildmodell mit Beispieldaten](assets/models-bar-de.png)
 
 ## Eigene vLLM-Modelle
 
 Unter **Modelle → Modell anbinden** kannst du eine API, einen verwalteten Host oder einen bestehenden Dienst hinzufügen. Wähle **Chat**, **Decision · Text**, **Decision · Bild**, **Einbettungen** oder **Weitere**. Die automatische Zuordnung orientiert sich an der Modell-ID. Du kannst sie jederzeit ändern.
 
-![Chat auf einem DGX Spark mit einem zusätzlichen Bildmodell. Beispieldaten.](assets/models-bar-de.png)
+![Ein SSH-Server und eine eigene API in derselben Modellübersicht mit Beispieldaten](assets/catalog-de.png)
 
 Pro Verbindung gibt es eine Modellkarte. Folge der ersten gemeldeten ID oder wähle eine feste Modell-ID. Bei einer festen ID zeigt Eclipse erst **Bereit**, wenn vLLM genau dieses Modell meldet. Angeheftete Karten bleiben beim Profilwechsel sichtbar. Ein Klick wechselt zur Verbindung. Den Dienst startest und stoppst du separat.
 
 **Rechtsklick auf die Leiste** öffnet Transparenz, sichtbare Elemente, Kompaktmodus, Vordergrund, Bildschirmwahl und Zentrieren. Unter **Leiste anpassen** kannst du die Transparenz von 0 bis 75 % fein einstellen. Wenn die Leiste den Fokus hat, öffnet **Umschalt+F10** dasselbe Menü.
 
 <details><summary>Modellübersicht und eigene Anzeige ansehen</summary>
-
-![Chat und Decision in der Modellverwaltung. Beispieldaten.](assets/catalog-local-de.png)
 
 ![Modell-ID, Aufgabe und eigener Anzeigename](assets/card-settings-de.png)
 
@@ -27,6 +25,8 @@ Pro Verbindung gibt es eine Modellkarte. Folge der ersten gemeldeten ID oder wä
 ## RTX Spark N1X im ASUS ProArt P16
 
 Das optionale Profil **RTX Spark N1X** ist auf einem [ASUS ProArt P16 H7607](https://www.asus.com/laptops/for-creators/proart/proart-p16-h7607/techspec/) mit 128 GB entstanden. Wähle es im Windows-Installer oder später über **+**. Dieselbe App kann zusätzlich einen DGX Spark, einen Linux-Server oder ein normales WSL-Profil steuern.
+
+![Kompakte Eclipse-Leiste auf RTX Spark N1X mit Beispieldaten](assets/spark-bar-de.png)
 
 ![Eclipse mit Mistral und parallel laufendem Decision. Die Werte sind Beispieldaten.](assets/spark-de.png)
 
@@ -43,11 +43,17 @@ Eclipse speichert die Profilauswahl unter `%APPDATA%\io.github.adrianweidig.ecli
 
 Die [N1X-Varianten](https://www.nvidia.com/en-us/products/rtx-spark/specifications/) unterscheiden sich in der Speicherausstattung. Die Modellprofile sind auf 128 GB ausgelegt. Der geteilte GPU-Speicher ist Teil des Arbeitsspeichers. Parallele Anfragen teilen sich den KV-Cache. Ein Fenster mit 1M Tokens steht daher nicht automatisch jeder parallelen Anfrage vollständig zur Verfügung. [Anforderungen, Downloads und Testumfang](docs/spark-runtime.md)
 
-### Optionale Bildentscheidungen unter Windows
+## Optionale SkyUse-Integration unter Windows
 
-Bei installiertem SkyUse steht das Bildmodell unter **Decision** neben den Textbewertern. Klicke auf **Clef Flash**, **D3 Flash** oder den allgemeinen Eintrag für das Bildmodell, um den zugehörigen Dienst zu prüfen. **Bereit** erfordert die erwartete Modell-ID in der lokalen Modellliste. **Auf Abruf** kennzeichnet ein verwaltetes Profil, das zwischen Sitzungen entladen sein kann. Private Modellnamen bleiben verborgen. Die Integration fragt keine externen SkyUse-Endpunkte ab. **N1X-Modelle stoppen** lässt SkyUse weiterlaufen.
+Bei installiertem SkyUse steht das Bildmodell unter **Decision** neben den Textbewertern. Klicke auf **Clef Flash**, **D3 Flash** oder den allgemeinen Eintrag für das Bildmodell, um den zugehörigen Dienst zu prüfen. **Bereit** erfordert die erwartete Modell-ID in der lokalen Modellliste. **Auf Abruf** kennzeichnet ein verwaltetes Profil, das zwischen Sitzungen entladen sein kann. Private Modellnamen bleiben verborgen. Die Integration fragt keine externen SkyUse-Endpunkte ab.
+
+**Bild + Text** erscheint bei einem gemeinsam eingerichteten lokalen System-One-Dienst. Bilder und Bewegungsdaten in Textform gehören dann zu einer Modellkarte. Die Anzeige sagt nichts über eine allgemeine Chatfunktion aus. Für eigene lokale APIs wählst du in Eclipse die feste Modell-ID aus. Die Zuordnung setzt dieselbe lokale Adresse, denselben Port und dieselbe Modell-ID voraus. [Details zur Erkennung](docs/setup.md#optional-skyuse-model-matching)
+
+Wenn das lokale SkyUse-Bewegungsprofil auf **NVIDIA Decision** verweist, zeigt dessen Karte zusätzlich **SkyUse (Bewegung)**. Der Hinweis beschreibt die Einrichtung. Die Betriebsbereitschaft prüft Eclipse über den ASUS-Supervisor. **N1X-Modelle stoppen** beendet auch den gemeinsam genutzten Decision-Dienst. Der separate Bilddienst bleibt davon unberührt.
 
 <details><summary>Status des Bildmodells ansehen</summary>
+
+![Getrennte Dienste für Text und Bilder mit Beispieldaten](assets/catalog-local-de.png)
 
 ![SkyUse mit einem bestätigten Modell und einem weiteren konfigurierten Profil. Alle Werte sind Beispiele.](assets/skyuse-de.png)
 

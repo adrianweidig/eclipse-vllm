@@ -1,7 +1,7 @@
 import { escape as e, asPercent } from './state.mjs'
 import { icon as icon } from './icons.mjs'
-import { localState, pinSlots, rail, visibilityItems, displaySections } from './model-cards.mjs'
-import { skyChip, skyTitle, skyCard, skyName } from './skyuse.mjs'
+import { barSky, localState, pinSlots, rail, visibilityItems, displaySections } from './model-cards.mjs'
+import { decisionUse, skyMotion, skyChip, skyTitle, skyCard, skyName } from './skyuse.mjs'
 import {
   Q,
   M,
@@ -174,7 +174,16 @@ export function strip(ctx) {
           const state = localState(r, v, t)
           const text = id === D ? t('Text', 'Text') : precision(v)
           const details = id === D ? text + ' · FP4' : text + ' · ' + size(opt.context_window || 8192)
-          const title = names[id] + ' · ' + state + ' · ' + t('Settings', 'Einstellungen')
+          const title = [
+            names[id],
+            state,
+            id === D && skyMotion(ctx.sky, ctx.p)
+              ? t('SkyUse motion profile configured', 'SkyUse-Bewegungsprofil eingerichtet')
+              : null,
+            t('Settings', 'Einstellungen'),
+          ]
+            .filter(Boolean)
+            .join(' · ')
           const play = on ? t('Quick test', 'Kurztest') : t('Start', 'Start')
           const starting = !on && inUse(r, v) && r.state === 'starting'
           const failed = !on && inUse(r, v) && r.state === 'failed'
@@ -187,7 +196,7 @@ export function strip(ctx) {
         </div>`,
           }
         }),
-        ...(ctx.sky && visible('skyuse') ? [{ role: 'decision', html: skyChip(ctx.sky, t) }] : []),
+        ...(barSky(lib, ctx.sky) ? [{ role: 'decision', html: skyChip(ctx.sky, t) }] : []),
         ...pinSlots(ctx),
       ],
       t,
@@ -259,7 +268,7 @@ function modelButton(ctx, id) {
     precision(v),
     size(values.context_window || 8192),
     ...(id === D
-      ? [t('Text ranking', 'Textauswahl')]
+      ? [decisionUse(ctx.sky, p, t)]
       : [values.ssd_offload ? 'SSD' : 'GPU', ...(id === Q || values.vision ? ['Vision'] : [])]),
   ].join(' · ')
   return `<div class="spCard c${families.indexOf(id)} ${on ? 'isOn' : ''}">
@@ -433,6 +442,7 @@ export function editor(ctx) {
     v === D
       ? `<div class="spDecision"><strong>${t('Rank, classify or score', 'Auswählen, zuordnen oder bewerten')}</strong>
   <p>${t('Test two to 256 alternatives within 8,192 input tokens. To use Decision alongside chat, turn it on in Qwen or Mistral settings.', 'Teste zwei bis 256 Alternativen mit insgesamt bis zu 8.192 Eingabetokens. Für den Parallelbetrieb aktiviere Decision bei Qwen oder Mistral.')}</p>
+  ${skyMotion(ctx.sky, p) ? `<p>${t('SkyUse is configured to evaluate motion data through this same service. Its vision service is independent.', 'SkyUse kann Bewegungsdaten mit diesem Dienst auswerten. Der Bilddienst arbeitet davon unabhängig.')}</p>` : ''}
   ${ctl('trial', t('Try Decision', 'Decision ausprobieren'), 'spark', 'primary')}</div>`
       : fields(ctx)
   }

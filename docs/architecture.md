@@ -33,7 +33,7 @@ Rust desktop process
 | [Standalone N1X runtime](../src-tauri/spark/main.py) | Local settings, download receipts, container identity and paired startup |
 | [Interface](../ui/app.mjs) | English/German setup, confirmation prompts, profile selection and dashboard |
 
-Only the active profile is periodically checked. The service list uses explicit bounded fan-out. A Windows or SSH probe can wake the WSL distribution or contact the configured host, even if the vLLM server is stopped. Probes never issue a model start or a completion request.
+Eclipse periodically checks the active profile. While the bar is visible, extra pinned profiles are checked about every 30 seconds. The service list uses explicit bounded fan-out. A Windows or SSH probe can wake the WSL distribution or contact the configured host, even if the vLLM server is stopped. Probes never issue a model start or a completion request.
 
 A managed launch uses a per-profile UUID in both the Docker name and label. An attached service uses a separate action path that has no create or remove operations. The two paths have different ownership rules. Host APIs and machine setup are intentionally separate from the desktop assistant's own inference provider.
 
@@ -45,4 +45,8 @@ The supervisor adapter keeps the current controller authoritative. It reads the 
 
 Windows reads telemetry from WDDM, NVML and native memory and power APIs as needed. The GPU counters share a worker. The standalone display lease requires AC power and active work and expires without renewal. The existing supervisor keeps its own power policy. No device readings, credentials, personal routes, account data or model weights are bundled.
 
-SkyUse is a separate application. Eclipse displays the configured model and checks local model lists, independently of the selected vLLM profile. It does not own those processes. The appearance setting controls the strip item only. An available configuration, a serving model and an active image request are different states. Eclipse does not inspect requests or sessions.
+## Optional client associations
+
+SkyUse manages its vision service independently. On Windows the native adapter checks the local model list and, when available, the optional motion profile. A validated supervisor binding annotates the existing NVIDIA Decision card. A custom local binding is matched against saved API profiles with an explicit served ID. Only previously known Eclipse profile IDs and assignment flags reach the webview. A connection edit invalidates the association until it is checked again.
+
+A shared System One profile has to match the enabled vision service by exact numeric loopback origin, model ID and protocol. Eclipse combines the two uses on one card. This is display metadata. It adds no model process, inference traffic or permission to manage SkyUse. The adapter does not inspect requests or sessions. The existing model probes remain authoritative for readiness.

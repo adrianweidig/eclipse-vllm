@@ -20,7 +20,7 @@ def check(lang, browser, directory):
           if(k==='bar_menu'){fake.menu=args.options;return}
           if(k==='operate'){
             fake.probes.push([args.profile.id,args.action])
-            return {state:'ready',models:args.profile.kind==='ssh'?['Qwen/Qwen3-4B']:['lab/router','lab/vision-v2']}
+            return {state:'ready',models:args.profile.kind==='ssh'?['Qwen/Qwen3-4B']:(fake.served||['lab/router','lab/vision-v2'])}
           }
           return previous(k,args)
         }
@@ -147,6 +147,11 @@ def check(lang, browser, directory):
         assert page.locator("#notice.error:visible").count()==0
         page.set_viewport_size({"width":950,"height":738})
         act("overview")
+        page.wait_for_selector(".modelStatus .pill.good")
+        page.evaluate("fake.served=['lab/router']")
+        act("discover")
+        page.wait_for_selector(".modelStatus .pill:not(.good)")
+        assert page.locator(".modelStatus .pill").inner_text() == ("Andere ID" if lang=="de-DE" else "Other ID")
         act("selectModel")
         assert page.input_value("#cardForm [name=model]")=="lab/router"
         assert page.evaluate("fake.lib.cards[0].model==='lab/vision-v2'")

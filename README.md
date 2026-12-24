@@ -1,6 +1,6 @@
 <p align="center"><img src="ui/eclipse.png" width="88" alt="Eclipse"></p>
 <h1 align="center">Eclipse — vLLM Control Bar</h1>
-<p align="center">One desktop bar for local and remote vLLM. Run Qwen or Mistral alongside NVIDIA Decision on RTX Spark N1X, or manage a DGX Spark over SSH.</p>
+<p align="center">Control local and remote vLLM from Windows, macOS or Linux. Connect your own API, manage a server over SSH or use the optional RTX Spark N1X profile.</p>
 
 <p align="center">
   <a href="https://github.com/adrianweidig/eclipse-vllm/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/adrianweidig/eclipse-vllm?style=flat-square&amp;color=ff986c"></a>
@@ -12,9 +12,7 @@
 
 <p align="center"><a href="https://github.com/adrianweidig/eclipse-vllm/releases/latest"><b>Download Eclipse</b></a> · <a href="README.de.md">Deutsch</a> · <a href="docs/setup.md">Setup guide</a> · <a href="SECURITY.md">Security</a> · <a href="CONTRIBUTING.md">Build from source</a></p>
 
-<p align="center"><img src="assets/spark-bar.png" alt="The N1X bar with separate controls for Qwen, Mistral and NVIDIA Decision, optional SkyUse status and three live memory meters"></p>
-
-![RTX Spark N1X dashboard with Mistral and NVIDIA Decision running together, using example telemetry](assets/spark.png)
+<p align="center"><img src="assets/models-bar.png" alt="A chat service on a DGX Spark and a separate pinned vision model. Example data."></p>
 
 Eclipse is a free, open-source desktop client for **vLLM**. Keep the compact bar on a second screen, move it by dragging its logo and open the dashboard to change the active profile. Each profile links a service to a host and, optionally, a separate API address. Your desktop can be different from the machine that runs inference.
 
@@ -22,15 +20,13 @@ Eclipse is a free, open-source desktop client for **vLLM**. Keep the compact bar
 
 Open **Models → Connect model** to add an API, a managed host or an existing service. Choose **Chat**, **Decision · Text**, **Decision · Vision**, **Embeddings** or **Other**. Automatic grouping uses the model ID as a hint. You can override it at any time.
 
-![A chat service on a DGX Spark and a separate pinned vision model. Example data.](assets/models-bar.png)
+![An SSH server and an independent API in one library, with example data](assets/catalog.png)
 
 Each connection has a display card. Track a particular served ID or follow the first ID the server reports. A pinned card stays on the bar across profile changes. An exact match is required for a fixed ID to show **Ready**. Open a card to select its connection. Starting or stopping a service is a separate action.
 
 Right-click anywhere on the bar for transparency, visible items, compact mode, always on top, screen selection and centering. **Customize bar** includes a continuous 0–75% transparency control. You can also press **Shift+F10** while the bar has focus.
 
 <details><summary>See the model library and custom display settings</summary>
-
-![Local models grouped under Chat and Decision, with example data](assets/catalog-local.png)
 
 ![Pin a model, choose an ID and set a short label](assets/card-settings.png)
 
@@ -39,6 +35,10 @@ Right-click anywhere on the bar for transparency, visible items, compact mode, a
 ## Built on a 128 GB RTX Spark N1X laptop
 
 The optional **RTX Spark N1X** profile was developed on the [ASUS ProArt P16 H7607](https://www.asus.com/laptops/for-creators/proart/proart-p16-h7607/techspec/). Choose it in the Windows installer or add it later with **+**. The same installer also supports ordinary WSL and remote profiles.
+
+![N1X controls for chat, text decisions, vision and memory meters](assets/spark-bar.png)
+
+![RTX Spark N1X dashboard with Mistral and NVIDIA Decision running together, using example telemetry](assets/spark.png)
 
 | What you want to do | In Eclipse |
 | --- | --- |
@@ -53,11 +53,17 @@ The optional **RTX Spark N1X** profile was developed on the [ASUS ProArt P16 H76
 
 The [N1X family](https://www.nvidia.com/en-us/products/rtx-spark/specifications/) includes different memory configurations. The recipes target the 128 GB model. Windows shared GPU memory overlaps system RAM. Eclipse displays the segments separately. Context and concurrency share a cache budget, so a 1M window is not a promise of 1M tokens for each simultaneous request.
 
-### Optional vision decisions on Windows
+## Optional SkyUse integration on Windows
 
-When SkyUse is installed, its model appears under **Decision** alongside text rankers. Select **Clef Flash**, **D3 Flash** or the generic vision entry to see which service manages it. **Ready** requires the expected model ID from the local API. **On demand** means SkyUse can release the model between sessions. The integration keeps private IDs hidden and never contacts external SkyUse endpoints. SkyUse manages its own lifetime. Stopping the N1X models leaves it running.
+When SkyUse is installed, its vision model appears under **Decision** alongside text rankers. Select **Clef Flash**, **D3 Flash** or the generic vision entry to see which service manages it. **Ready** requires the expected model ID from the local API. **On demand** means SkyUse can release the model between sessions. The integration keeps private IDs hidden and never contacts external SkyUse endpoints.
+
+With a shared local System One profile, **Vision + text** means the same model receives images and text describing motion. One service gets one card. This label describes the configured inputs. It does not imply general chat support. For your own local API, select the exact model ID in Eclipse. The association requires the same loopback address, port and model ID. [How matching works](docs/setup.md#optional-skyuse-model-matching)
+
+When the local SkyUse motion profile points to **NVIDIA Decision**, the existing card also shows **SkyUse motion**. This describes the configuration. Eclipse checks service readiness through the ASUS supervisor. **Stop N1X models** also stops the shared Decision service. The separate vision service is unaffected.
 
 <details><summary>See the SkyUse status panel</summary>
+
+![Separate text and vision services, with example data](assets/catalog-local.png)
 
 ![SkyUse with a verified local model and an additional configured profile, using example data](assets/skyuse.png)
 

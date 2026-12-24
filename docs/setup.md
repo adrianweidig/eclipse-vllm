@@ -42,6 +42,15 @@ ssh -N -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o ForwardAgent=
 4. Pin the card to check that connection across profiles. The active profile stays visible. Eclipse checks additional pinned connections approximately every 30 seconds while the bar is visible. A compact N1X bar shows up to two extra cards and a regular connection shows up to three. The count opens the rest. **Check all** contacts all configured hosts on demand.
 5. Right-click the bar or press **Shift+F10** to choose visible items, transparency, compact mode, display, centering and always on top. Open **Control bar** to fine-tune the percentage. Drag the logo to reposition the bar.
 
+## Optional SkyUse model matching
+
+The Windows app can show a locally installed SkyUse profile. Standard vLLM connections work without SkyUse, an ASUS supervisor or a specific model family.
+
+1. In **Models → Connect model**, add the local API and choose its exact served model ID. Use the same numeric loopback address and port as the configured SkyUse service. Eclipse accepts the API URL with or without a trailing `/v1`. A fixed selection avoids ambiguity on multi-model servers.
+2. With a matching local motion profile, the existing card shows **SkyUse motion**. The compatible ASUS supervisor has its own check for the original NVIDIA Decision binding. A different checkpoint or an unrelated server with the same model name does not inherit that association.
+3. If SkyUse explicitly shares a local System One service for images and motion, the configured model ID, API origin and protocol must match. **Vision + text** denotes images and structured motion descriptions. A matching API card retains its own controls and offers a **SkyUse** shortcut. The bar shows a single item when that card is visible.
+4. **Ready** depends on a successful service check. A configuration alone cannot change it. The optional integration never sends a motion request, loads weights or switches a client. To change the service used by SkyUse, use SkyUse itself.
+
 ## Start and stop existing services
 
 Choose **Existing vLLM API → Service control**, select the transport, then select **Docker**, **systemd · system** or **systemd · user**. Enter the host and use **Find vLLM services**. The account needs permission for the operation. A successful status check alone does not grant permission to start or stop a service.

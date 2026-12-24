@@ -87,23 +87,28 @@ jobs:
           $app = Join-Path $env:LOCALAPPDATA 'Eclipse vLLM\eclipse-vllm.exe'
           $dir = Join-Path $env:APPDATA 'io.github.adrianweidig.eclipse-vllm'
           if ((Test-Path -LiteralPath $dir) -or (Test-Path -LiteralPath $app)) { throw 'Expected a fresh hosted runner' }
-          $previous = Join-Path $env:RUNNER_TEMP 'Eclipse-0.3.0.exe'
-          Invoke-WebRequest 'https://github.com/adrianweidig/eclipse-vllm/releases/download/v0.3.0/Eclipse-vLLM-0.3.0-windows-x64-setup.exe' -OutFile $previous
-          if ((Get-FileHash -LiteralPath $previous).Hash -ne '67e702c4222cf7318e68b9b43bb6e7ceb326e6f0467a737c367a8e641d030b88') { throw 'Bootstrap package mismatch' }
+          $from = '0.4.0'
+          $previous = Join-Path $env:RUNNER_TEMP "Eclipse-$from.exe"
+          Invoke-WebRequest "https://github.com/adrianweidig/eclipse-vllm/releases/download/v$from/Eclipse-vLLM-$from-windows-x64-setup.exe" -OutFile $previous
+          if ((Get-FileHash -LiteralPath $previous).Hash -ne '37d6605589b9643623cd89d809a2f5f547cade0d3325671c8d9053b1473b3487') { throw 'Bootstrap package mismatch' }
           function Install-EclipsePackage([string]$File, [string[]]$Flags, [string]$Expected) {
             $p = Start-Process -FilePath $File -ArgumentList $Flags -WindowStyle Hidden -PassThru
             if (!$p.WaitForExit(90000) -or $p.ExitCode -ne 0) { throw 'Silent setup failed' }
             if ((Get-Item -LiteralPath $app).VersionInfo.FileVersion -ne $Expected) { throw 'Installed version mismatch' }
           }
-          Install-EclipsePackage $previous @('/S') '0.3.0'
+          Install-EclipsePackage $previous @('/S') $from
           $null = New-Item -ItemType Directory -Path $dir -Force
           $settings = Join-Path $dir 'profiles.json'
-          $sample = '{"profiles":[],"active":"","language":"de","pinned":true,"showLoad":true,"showGpu":false,"monitor":"Test","position":0.65,"bar":true,"sparkBar":{"compact":true,"minimized":false,"transparency":25,"hidden":["shared"]}}'
+          $sample = '{"profiles":[{"id":"f8537375-7bf4-47b6-a4c4-b00404dbb666","name":"Example","kind":"endpoint","target":"","url":"https://gpu.example.org","port":8000,"model":"","image":"vllm/vllm-openai:v0.35.0","context":8192,"gpu":80,"parallel":4,"offload":0,"kv":"auto"}],"active":"f8537375-7bf4-47b6-a4c4-b00404dbb666","language":"de","pinned":true,"showLoad":true,"showGpu":false,"monitor":"Test","position":0.65,"bar":true,"sparkBar":{"compact":true,"minimized":false,"transparency":25,"hidden":["shared"]},"cards":[{"profile":"f8537375-7bf4-47b6-a4c4-b00404dbb666","role":"vision","model":"lab/eye","alias":"Atlas","pinned":true}]}'
           [IO.File]::WriteAllText($settings, $sample)
+          $policy = Join-Path $dir 'updates.json'
+          [IO.File]::WriteAllText($policy, '"notify"')
           $before = (Get-FileHash -LiteralPath $settings).Hash
+          $policyBefore = (Get-FileHash -LiteralPath $policy).Hash
           Install-EclipsePackage $current.FullName @('/S','/UPDATE') $version
           if ((Get-FileHash -LiteralPath $settings).Hash -ne $before) { throw 'The installer changed user settings' }
-          Write-Host "Silent upgrade from 0.3.0 to $version preserved the settings file."
+          if ((Get-FileHash -LiteralPath $policy).Hash -ne $policyBefore) { throw 'The installer changed the update policy' }
+          Write-Host "Silent upgrade from $from to $version preserved the model card and update policy."
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: eclipse-${{ matrix.name }}

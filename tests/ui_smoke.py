@@ -18,11 +18,11 @@ window.fake = {lib:null, screen:'demo', active:false};
 window.__TAURI__ = { window:{getCurrentWindow:()=>({minimize:()=>{},startDragging:()=>{}})},core:{
   async invoke(k,args) {
     window.calls.push(k);
-    if(k==='read_library')return {os:'windows',arch:'arm64',version:'0.4.0',library:fake.lib,...fake.flags};
+    if(k==='read_library')return {os:'windows',arch:'arm64',version:'0.4.1',library:fake.lib,...fake.flags};
     if(k==='app_update') {
       (fake.updates ||= []).push(args.operation)
       fake.mode=args.mode||fake.mode||'automatic'
-      return {supported:true,mode:fake.mode,current:'0.4.0',staged:args.operation==='check'?'0.4.1':null}
+      return {supported:true,mode:fake.mode,current:'0.4.1',staged:args.operation==='check'?'0.4.2':null}
     }
     if(k==='skyuse_status')return structuredClone(fake.sky||null);
     if(k==='begin_discovery'){fake.proposal=args;return "test-session"}

@@ -1,5 +1,7 @@
 // Optional desktop integrations. Never replace a live editing form on a timer.
 import { mergeConnections } from './connections.mjs'
+import { currentLinks } from './skyuse.mjs'
+import { barSky } from './model-cards.mjs'
 
 export function createDesktopTools({
   invoke,
@@ -15,30 +17,32 @@ export function createDesktopTools({
 }) {
   const flow = { description: '', id: null, result: null, error: '', starting: false }
   let sky = null,
+    skyLibrary,
     lastSky = 0,
     readingSky = false,
     readingReply = false
   let updates = { mode: 'manual', supported: false }
+  const currentSky = () => currentLinks(sky, skyLibrary, snapshot().lib)
   async function checkSky() {
     if (readingSky || snapshot().env.os !== 'windows') return
     readingSky = true
     lastSky = Date.now()
-    const before = sky
+    const before = currentSky()
+    const library = snapshot().lib
+    let next
     try {
-      sky = (await invoke('skyuse_status')) || null
+      next = (await invoke('skyuse_status')) || null
     } catch {
-      sky = before ? { source: 'unknown' } : null
+      next = before ? { source: 'unknown' } : null
     } finally {
       readingSky = false
     }
     const { view, lib, dragging } = snapshot()
-    if (dragging) {
-      sky = before
-      return
-    }
-    if (JSON.stringify(before) === JSON.stringify(sky)) return
-    if (!!before !== !!sky && view === 'bar' && !lib.sparkBar.hidden.includes('skyuse'))
-      await place(false, true)
+    if (dragging) return
+    sky = next
+    skyLibrary = library
+    if (JSON.stringify(before) === JSON.stringify(currentSky())) return
+    if (view === 'bar' && !!barSky(lib, before) !== !!barSky(lib, currentSky())) await place(false, true)
     if (['skyuse', 'bar', 'overview', 'catalog', 'appearance'].includes(view)) refreshView()
   }
 
@@ -199,7 +203,7 @@ export function createDesktopTools({
       return updates
     },
     get sky() {
-      return sky
+      return currentSky()
     },
     readReply,
     launch,

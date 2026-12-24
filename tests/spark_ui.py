@@ -16,8 +16,8 @@ const base = {
     model_options:{"nvfp4-256k":{ssd_offload:true,with_decision:true}},
 };
 window.demo={...base};
-fake.sky={source:'managed',enabled:true,onDemand:true,
-    decision:{model:'Cloudflare/clef-flash',protocol:'systemone',service:'ready'},
+fake.sky={source:'managed',enabled:true,onDemand:true,motionUsesDecision:true,
+    decision:{model:'Cloudflare/clef-flash',protocol:'systemone',service:'unreachable'},
     grounding:{model:'eschatialabs/Deixis-4B',protocol:'openai',service:'unreachable'},
     planner:{model:'Qwen/Qwen2.5-VL-32B-Instruct',protocol:'openai',service:'timeout'},
     otherProfiles:['vllm-sr/d3-flash'],schedule:{parallel:8,limit:16,stagger:50,target:780}};
@@ -122,13 +122,18 @@ def smoke(lang, browser, directory, fresh=False):
         snap("spark")
         fit()
         assert page.locator(".spCard.isOn").count() == 2
-        assert page.locator(".skyCard .confirmed").count() == 1
+        assert page.locator(".skyCard .confirmed").count() == 0
+        assert "SkyUse" in page.locator(".spCard.c2 small").inner_text()
         act("skyuse")
+        page.evaluate("delete fake.sky.motionUsesDecision;fake.sky.motionOnVision=true;fake.sky.decision.service='ready'")
+        act("sky-refresh")
+        page.wait_for_selector(".skyTag.confirmed")
+        assert ("BILD + TEXT" if lang=="de-DE" else "VISION + TEXT") in page.locator(".skyDetail").inner_text()
         fit()
         assert "780 ms" in page.locator(".skyDetail").inner_text()
         assert "vllm-sr/d3-flash" in page.locator(".skyDetail").inner_text()
         snap("skyuse")
-        page.evaluate("fake.sky.decision.service='unreachable'")
+        page.evaluate("delete fake.sky.motionOnVision;fake.sky.motionUsesDecision=true;fake.sky.decision.service='unreachable'")
         act("sky-refresh")
         page.wait_for_selector(".skyTag.confirmed", state="detached")
         act("overview")
@@ -138,6 +143,7 @@ def smoke(lang, browser, directory, fresh=False):
         assert page.locator(".skyChip").count() == 1
         assert page.locator(".skyChip.confirmed").count() == 0
         assert page.locator(".roleRail.decision strong").all_text_contents() == ["NVIDIA","Clef Flash"]
+        assert "SkyUse" in page.locator('.spSlot.c2 [data-act="sp-model"]').get_attribute("title")
         assert page.locator(".roleRail.chat strong").all_text_contents() == ["Qwen 4","Mistral 5 Nano"]
         assert page.locator("nav [data-act=skyuse]").count() == 0
         assert page.locator(".spSlot strong,.spSlot small").evaluate_all(
@@ -198,6 +204,8 @@ def smoke(lang, browser, directory, fresh=False):
         snap("catalog-local")
         act("catalog-spark", '[data-value="nemotron-decision"]')
         page.wait_for_selector(".spDecision")
+        assert "SkyUse" in page.locator(".spDecision").inner_text()
+        fit()
         act("overview")
         act("sp-play", '[data-value="nemotron-decision"]')
         page.wait_for_selector("[data-trial=options]")

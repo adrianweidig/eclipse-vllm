@@ -14,7 +14,7 @@ import {
   size,
   variantFor,
 } from './spark.mjs'
-import { skyName, skyState, skySummary } from './skyuse.mjs'
+import { decisionUse, motionUse, sharedVision, skyName, skyState, skySummary, skyTasks } from './skyuse.mjs'
 
 // A display selection is local to the library. It is never a model launch option.
 export const cardFor = (lib, profile) =>
@@ -74,12 +74,14 @@ export function displayId(id) {
 }
 export const ids = (r) => (Array.isArray(r?.models) ? [...new Set(r.models.filter(displayId))] : [])
 const shortId = (id) => id?.split('/').pop() || ''
-export function describe(lib, p, r, t) {
+export function describe(lib, p, r, t, sky = null) {
   const card = cardFor(lib, p.id)
   const models = ids(r)
   const actual = models[0] || ''
   const id = card.model || actual || p.model
-  const role = card.role === 'auto' ? inferRole(id) : card.role
+  const usage = motionUse(sky, p, card, t)
+  const automatic = usage ? (sharedVision(sky) ? 'vision' : 'decision') : inferRole(id)
+  const role = card.role === 'auto' ? automatic : card.role
   const live = r?.state === 'ready' && !r.error
   const confirmed = live && !!id && models.includes(id)
   const status = confirmed
@@ -109,7 +111,9 @@ export function describe(lib, p, r, t) {
     card,
     models,
     actual,
-    detail: [roles(t)[role], p.name, id, status].filter(Boolean).join(' · '),
+    usage,
+    automatic,
+    detail: [roles(t)[role], usage, p.name, id, status].filter(Boolean).join(' · '),
   }
 }
 
@@ -127,9 +131,9 @@ export function visibilityItems({ t, lib, sky, serviceReports }) {
   const active = lib.profiles.find((p) => p.id === lib.active)
   const visible = (id) => !lib.sparkBar.hidden.includes(id)
   const items = isSpark(active) ? families.map((k) => [k, names[k], visible(k)]) : []
-  if (sky) items.push(['skyuse', skyName(sky, t) + ' · ' + t('Vision', 'Bild'), visible('skyuse')])
+  if (sky) items.push(['skyuse', skyName(sky, t) + ' · ' + skyTasks(sky, t), visible('skyuse')])
   for (const p of lib.profiles.filter((p) => !isSpark(p) && p.id !== lib.active)) {
-    const c = describe(lib, p, serviceReports?.get(p.id), t)
+    const c = describe(lib, p, serviceReports?.get(p.id), t, sky)
     items.push([p.id, c.name, c.card.pinned])
   }
   if (isSpark(active)) {
@@ -152,7 +156,7 @@ export function displaySections(ctx, check) {
     if (families.includes(k)) return 'chat'
     const p = lib.profiles.find((p) => p.id === k)
     if (!p) return 'metrics'
-    return group(describe(lib, p, serviceReports.get(p.id), t).role)
+    return group(describe(lib, p, serviceReports.get(p.id), t, ctx.sky).role)
   }
   return Object.entries(groups)
     .map(([k, name]) => {
@@ -210,10 +214,29 @@ export function pinLayout(lib) {
   const shown = items.slice(0, limit)
   return { shown, more, width: shown.length * (lib.sparkBar.compact ? 116 : 139) + (more ? 47 : 0) }
 }
-export function pinSlots({ lib, serviceReports, t }) {
+function sharedCard(lib, p, sky) {
+  return (
+    sharedVision(sky) &&
+    p.kind === 'endpoint' &&
+    sky.motionProfiles?.includes(p.id) &&
+    Boolean(cardFor(lib, p.id).model)
+  )
+}
+
+// Keep the user's own controls when a visible card already represents this service.
+export function barSky(lib, sky) {
+  if (!sky || lib.sparkBar.hidden.includes('skyuse')) return null
+  if (!sharedVision(sky) || !sky.motionProfiles?.length) return sky
+  const { shown } = pinLayout(lib)
+  return lib.profiles.some((p) => (p.id === lib.active || shown.includes(p)) && sharedCard(lib, p, sky))
+    ? null
+    : sky
+}
+
+export function pinSlots({ lib, serviceReports, t, sky }) {
   const { shown, more } = pinLayout(lib)
   const slots = shown.map((p) => {
-    const c = describe(lib, p, serviceReports.get(p.id), t)
+    const c = describe(lib, p, serviceReports.get(p.id), t, sky)
     return {
       role: group(c.role),
       html: `<button class="linkedSlot ${c.confirmed ? 'confirmed' : ''}" title="${e(c.detail)}" data-act="use-profile" data-value="${e(p.id)}"><strong>${e(c.name)}</strong><small>${icon(glyph[c.role], 12)}${e(c.status)}</small></button>`,
@@ -240,15 +263,17 @@ export function rail(slots, t) {
 export function catalog(ctx) {
   const { lib, report, serviceReports, t, sky, button } = ctx
   const entries = []
-  const row = ({ role, name, detail, status, on, action, value, hideKey, visible }) => {
+  const row = ({ role, name, detail, status, on, action, value, hideKey, visible, shared }) => {
     const pin = visible ? t('Hide from bar', 'Aus Leiste entfernen') : t('Show on bar', 'Auf Leiste anzeigen')
     const open = t('Settings', 'Einstellungen') + ' · ' + name
     entries.push({
       kind: group(role),
+      on,
       html: `<div class="catalogRow ${on ? 'verified' : ''}">
       <button class="catalogOpen" data-act="${action}" data-value="${e(value)}" title="${e(open)}">
       <span class="roleIcon">${icon(glyph[role], 19)}</span><span><strong>${e(name)}</strong><small>${e(detail)}</small></span></button>
       <span class="catalogState">${e(status)}</span>
+      ${shared ? button('skyuse', 'SkyUse', 'vision', 'small flat') : ''}
       <button data-act="toggle-card" data-value="${e(hideKey)}" class="mini flat pinCard" title="${e(pin)}" aria-label="${e(pin + ' · ' + name)}" aria-pressed="${visible}">${icon('pin')}</button>
       <button data-act="${action}" data-value="${e(value)}" aria-label="${e(open)}" title="${e(open)}" class="mini flat">${icon('tune')}</button>
     </div>`,
@@ -264,7 +289,7 @@ export function catalog(ctx) {
       row({
         role: key === D ? 'decision' : 'chat',
         name: names[key],
-        detail: [key === D ? t('Text ranking', 'Textauswahl') : null, spark.name, ...details]
+        detail: [key === D ? decisionUse(sky, spark, t) : null, spark.name, ...details]
           .filter(Boolean)
           .join(' · '),
         status: localState(r, v, t),
@@ -276,7 +301,7 @@ export function catalog(ctx) {
       })
     }
   }
-  if (sky)
+  if (sky && !lib.profiles.some((p) => sharedCard(lib, p, sky)))
     row({
       role: 'vision',
       name: skyName(sky, t),
@@ -288,13 +313,14 @@ export function catalog(ctx) {
       visible: visible('skyuse'),
     })
   for (const p of lib.profiles.filter((p) => !isSpark(p))) {
-    const c = describe(lib, p, p.id === lib.active ? report : serviceReports.get(p.id), t)
+    const c = describe(lib, p, p.id === lib.active ? report : serviceReports.get(p.id), t, sky)
     row({
       role: c.role,
       name: c.name,
-      detail: [roles(t)[c.role], p.name, c.id].filter(Boolean).join(' · '),
+      detail: [roles(t)[c.role], c.usage, p.name, c.id].filter(Boolean).join(' · '),
       status: c.status,
       on: c.confirmed,
+      shared: sharedCard(lib, p, sky),
       action: 'edit-card',
       value: p.id,
       hideKey: p.id,
@@ -305,7 +331,7 @@ export function catalog(ctx) {
     .map(([key, title]) => {
       const list = entries.filter((x) => x.kind === key)
       return list.length
-        ? `<section class="catalogGroup ${key}"><h4>${e(title)} <span>${list.length}</span></h4>${list.map((x) => x.html).join('')}</section>`
+        ? `<section class="catalogGroup ${key}"><h4>${e(title)} <span>${list.filter((x) => x.on).length} / ${list.length} ${t('ready', 'bereit')}</span></h4>${list.map((x) => x.html).join('')}</section>`
         : ''
     })
     .join('')
@@ -316,12 +342,13 @@ export function catalog(ctx) {
 }
 export function editCard(ctx, p, selectedId) {
   const { t, lib, report, serviceReports, button, field, select } = ctx
-  const c = describe(lib, p, p.id === lib.active ? report : serviceReports.get(p.id), t)
+  const c = describe(lib, p, p.id === lib.active ? report : serviceReports.get(p.id), t, ctx.sky)
   const choices = [...new Set([c.card.model, selectedId, ...c.models, p.model].filter(displayId))]
   const roleChoices = roleOptions(t)
-  roleChoices[0][1] += ' · ' + roles(t)[inferRole(selectedId || c.id)]
+  roleChoices[0][1] +=
+    ' · ' + roles(t)[selectedId && selectedId !== c.id ? inferRole(selectedId) : c.automatic]
   return `<div class="spread"><h2>${t('Model display', 'Modellanzeige')}</h2>${button('catalog', t('All models', 'Alle Modelle'), 'back', 'flat small')}</div>
-    <p class="subtitle">${e(p.name)} · ${e(c.status)}</p>
+    <p class="subtitle">${e([p.name, c.usage, c.status].filter(Boolean).join(' · '))}</p>
     <form class="fields editCard" id="cardForm" data-id="${e(p.id)}" data-default-id="${e(c.actual || p.model)}" data-profile="${e(p.name)}">
       ${select('model', t('Model to track', 'Beobachtetes Modell'), selectedId ?? c.card.model, [['', t('Follow the first reported ID', 'Erster gemeldeter ID folgen')], ...choices.map((id) => [id, id]), [':manual', t('Enter a model ID…', 'Modell-ID eingeben …')]])}
       <label hidden><span>${t('Exact model ID', 'Genaue Modell-ID')}</span><input disabled name="customId" maxlength="193" placeholder="lab/vision-v2" required autocomplete="off"></label>
