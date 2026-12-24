@@ -1,0 +1,492 @@
+/* The same role vocabulary drives the model library and both types of bar. */
+.modelIntro {
+  display: grid;
+  grid-template-columns: 1fr 1.12fr 1fr;
+  gap: 12px;
+}
+.modelIntro label,
+.catalog,
+.catalogGroup,
+.catalogRow,
+.catalogOpen span,
+.editCard,
+.roleRail {
+  min-width: 0;
+}
+.modelStatus,
+.catalogRow,
+.catalogOpen,
+.catalogGroup h4 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.modelStatus .small {
+  min-height: 28px;
+  padding: 3px 8px;
+  color: var(--blue);
+}
+.catalog {
+  display: grid;
+  gap: 20px;
+  margin: 4px 0 20px;
+}
+.catalogGroup {
+  display: grid;
+  gap: 6px;
+}
+.catalogGroup h4 {
+  margin: 0 0 3px;
+  font-size: 14px;
+}
+.catalogGroup h4 span {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 550;
+}
+.chat {
+  --role: #b0cdff;
+  --line: #364e71;
+  --surface: #182844;
+}
+.decision {
+  --role: #cdbbff;
+  --line: #504571;
+  --surface: #262346;
+}
+.embedding,
+.other {
+  --role: #ffbe97;
+  --line: #694439;
+  --surface: #312435;
+}
+.catalogRow {
+  background: linear-gradient(104deg, #141f34, #11192b);
+  border: 1px solid #2b3a56;
+  border-radius: 13px;
+  padding: 7px 10px;
+  gap: 6px;
+}
+.catalogRow .catalogOpen {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 4px 6px;
+  gap: 12px;
+  background: transparent;
+  border: 0;
+}
+.catalogOpen:hover:enabled {
+  background: #ffffff08;
+}
+.catalogOpen .roleIcon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 36px;
+  height: 36px;
+  border-radius: 11px;
+  color: var(--role);
+  background: var(--surface);
+}
+.catalogOpen strong,
+.catalogOpen small,
+.linkedSlot strong,
+.linkedSlot small,
+.focusModel strong,
+.focusModel small,
+.spPreview span:not(.grip) {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.catalogOpen strong {
+  font-weight: 610;
+  font-size: 14px;
+}
+.catalogOpen small {
+  font-size: 12px;
+  color: #abbad7;
+  margin-top: 2px;
+  font-weight: 440;
+}
+.catalogState {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  margin: 0 10px 0 2px;
+}
+.verified .catalogState {
+  color: var(--green);
+}
+.pinCard[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--role);
+}
+.pinCard[aria-pressed='false'] {
+  color: #8c99b1;
+}
+.editCard label[hidden] {
+  display: none;
+}
+.cardHint,
+.spForm > small {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 440;
+}
+.editCard .spCheck {
+  margin: 8px 0 -8px;
+}
+.editCard .note {
+  line-height: 1.55;
+}
+.spDash,
+.spDash:has(.skyCard) {
+  gap: 10px;
+}
+.spDash .spHero {
+  padding-block: 14px;
+}
+.spDash .spHero h2 {
+  font-size: 26px;
+}
+.spDash .spHead h4 {
+  color: #e4ecff;
+  font-weight: 630;
+  letter-spacing: 0;
+}
+.spDash .spHead > button {
+  padding: 2px 6px;
+  min-height: 26px;
+  color: var(--blue);
+}
+.spDash .spList {
+  gap: 6px;
+}
+.spDash .spCard,
+.spDash .skyCard {
+  padding: 6px 12px;
+  border-radius: 13px;
+  min-height: 58px;
+}
+.spLive.off {
+  color: var(--muted);
+  font-weight: 450;
+}
+.spDash .skyCard {
+  background: #141e32;
+  border-color: #303f5d;
+  gap: 12px;
+}
+.spDash .skyCard:hover {
+  border-color: #706a9e;
+  background: #1b2440;
+}
+.spDash .skyGlyph {
+  width: 38px;
+  height: 38px;
+  color: #c6bbff;
+  background: #282646;
+  border-radius: 11px;
+}
+.spDash .spLive {
+  white-space: nowrap;
+}
+.spDash .skyCard strong {
+  color: #eef3ff;
+  font-weight: 600;
+}
+.spForm .spRow.optional {
+  row-gap: 11px;
+}
+.spForm .spCheck {
+  overflow-wrap: anywhere;
+}
+.spPreview {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+.spPreview > span {
+  flex: 0 0 auto;
+  max-width: 180px !important;
+}
+.spPreview .grip {
+  min-width: auto;
+}
+.spForm .spRange input {
+  accent-color: #b4a1f4;
+}
+.strip,
+.spStrip {
+  min-width: 0;
+}
+.roleRail {
+  display: flex;
+  align-items: stretch;
+  gap: 3px;
+  flex: 1 1 auto;
+  height: 44px;
+  border-radius: 12px;
+  background: #0a1325a6;
+  box-shadow: inset 0 0 0 1px var(--line);
+  padding: 3px;
+}
+.wide .roleRail {
+  height: 50px;
+}
+.railKey {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding-inline: 5px;
+  font-size: 10px;
+  color: var(--role);
+  font-weight: 570;
+}
+.roleRail .spSlot {
+  max-width: none;
+  border-color: transparent;
+  background: #ffffff07;
+  border-radius: 9px;
+}
+.roleRail .spSlot.isOn {
+  border-color: var(--edge);
+  background: var(--tint);
+}
+.roleRail .spSlot.failed {
+  border-color: #b05963;
+}
+.roleRail .spSlot.failed small {
+  color: var(--red);
+}
+.roleRail .spSlot > button:first-child {
+  padding: 2px 6px;
+  align-content: center;
+  min-width: 0;
+}
+.roleRail .spSlot > button:first-child > * {
+  min-width: 0;
+}
+.roleRail .spSlot .spRun {
+  width: 26px;
+  min-width: 24px;
+}
+.roleRail .linkedSlot,
+.roleRail .focusModel,
+.roleRail .extraModels {
+  flex: 1 1 98px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 2px 7px;
+  gap: 0;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: #ffffff08;
+  color: var(--role);
+  text-align: left;
+  min-height: 0;
+}
+.roleRail .focusModel {
+  flex-basis: 172px;
+  border-color: var(--line);
+  background: var(--surface);
+}
+.roleRail .extraModels {
+  flex: 0 1 41px;
+  align-items: center;
+}
+.roleRail .linkedSlot strong {
+  font-size: 12px;
+  font-weight: 620;
+  line-height: 1.4;
+}
+.roleRail .linkedSlot small {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  color: #bdcae3;
+  font-weight: 470;
+  font-size: 10px;
+}
+.roleRail .linkedSlot small svg {
+  flex: none;
+}
+.roleRail .linkedSlot.confirmed {
+  border-color: var(--line);
+  background: var(--surface);
+}
+.roleRail .linkedSlot.confirmed small {
+  color: var(--green);
+}
+.roleRail .linkedSlot:hover:enabled,
+.roleRail .focusModel:hover:enabled {
+  background: #ffffff16;
+  border-color: var(--role);
+}
+.wide .roleRail .linkedSlot strong {
+  font-size: 13px;
+}
+.wide .roleRail .linkedSlot small {
+  font-size: 11px;
+}
+.strip.dense {
+  padding-block: 3px;
+}
+.strip .mini {
+  flex-shrink: 0;
+}
+.visibilityGroups {
+  display: grid;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 0 15px;
+  background: #101a2d;
+  margin-top: -9px;
+}
+.visibilityGroup {
+  display: grid;
+  grid-template-columns: 104px 1fr;
+  gap: 9px;
+  align-items: start;
+  padding-block: 11px;
+}
+.visibilityGroup + .visibilityGroup {
+  border-top: 1px solid #293650;
+}
+.visibilityGroup > div {
+  display: flex;
+  flex-flow: row wrap;
+  column-gap: 23px;
+  row-gap: 7px;
+}
+.visibilityGroup strong {
+  font-weight: 550;
+  color: var(--blue);
+  font-size: 13px;
+}
+.modelTabs {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+.modelTabs > div {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  flex: auto;
+  min-width: 0;
+  background: #111b2d;
+  padding: 4px;
+  border: 1px solid #2d3b55;
+  border-radius: 12px;
+}
+.modelTabs span {
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.modelTabs button {
+  display: flex;
+  min-width: 0;
+  gap: 6px;
+  flex: auto;
+  font-size: 12px;
+  min-height: 32px;
+  background: transparent;
+  color: #dae4f6;
+  padding: 6px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.modelTabs button[aria-pressed='true'] {
+  border-color: var(--edge);
+  background: var(--tint);
+  color: var(--accent);
+}
+.modelTabs b {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #4a5673;
+}
+.modelTabs b.isOn {
+  background: var(--green);
+}
+@media (max-width: 950px) {
+  .spStrip .railKey span {
+    display: none;
+  }
+  .spStrip .railKey {
+    padding-inline: 3px;
+  }
+}
+@media (max-width: 790px) {
+  .modelIntro {
+    grid-template-columns: 1fr 1fr;
+  }
+  .spStrip .railKey {
+    display: none;
+  }
+  .modelTabs {
+    flex-wrap: wrap;
+  }
+  .spStrip:has(.linkedSlot) .spSmall {
+    display: none;
+  }
+}
+@media (max-width: 660px) {
+  .railKey {
+    display: none;
+  }
+  .roleRail {
+    gap: 1px;
+    padding: 1px;
+  }
+  .strip .metric {
+    display: none;
+  }
+  .roleRail .spSlot .spRun {
+    min-width: 22px;
+    width: 22px;
+  }
+  .roleRail .linkedSlot {
+    padding-inline: 4px;
+  }
+  .catalogState {
+    margin: 0;
+    font-size: 11px;
+  }
+  .catalogRow {
+    gap: 2px;
+    padding-inline: 5px;
+  }
+  .catalogOpen .roleIcon {
+    display: none;
+  }
+}
+@media (max-width: 510px) {
+  .roleRail .spSlot .spRun,
+  .roleRail .linkedSlot small,
+  .strip .grip > div {
+    display: none;
+  }
+  .strip .grip {
+    min-width: 32px;
+  }
+  .roleRail .spSlot > button:first-child {
+    padding-inline: 3px;
+  }
+  .modelIntro {
+    grid-template-columns: 1fr;
+  }
+}

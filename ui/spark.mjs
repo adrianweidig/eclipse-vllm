@@ -97,12 +97,19 @@ export function stripWidth(lib, sky = null) {
     ? [127, 144, 122, 68, 68, 68, sky ? 105 : 0]
     : [140, 173, 158, 83, 83, 83, sky ? 125 : 0]
   const sum = optional.reduce((n, k, ix) => n + (hidden.includes(k) ? 0 : widths[ix]), 0)
-  return Math.max(350, (compact ? 264 : 305) + sum + (lib.profiles.length > 1 ? 39 : 0))
+  const chat = [Q, M].some((k) => !hidden.includes(k))
+  const decision = !hidden.includes(D) || (sky && !hidden.includes('skyuse'))
+  return Math.max(
+    350,
+    (compact ? 264 : 305) + sum + (chat ? 32 : 0) + (decision ? 54 : 0) + (lib.profiles.length > 1 ? 39 : 0),
+  )
 }
 export function label(r, t) {
   if (!r) return t('Checking', 'Prüfe')
   if (r.error) return t('Offline', 'Offline')
   if (r.profile === 'gaming') return 'Gaming'
+  if (r.state === 'failed' && r.clean_exit) return t('Stopped', 'Beendet')
+  if (r.state === 'starting' && r.waiting_for_vision) return t('Waiting', 'Wartet')
   if (r.ready || r.state === 'ready') {
     if (r.active > 0) return r.active + t(' active', ' aktiv')
     if (r.queued > 0) return t('Queued', 'Wartet')

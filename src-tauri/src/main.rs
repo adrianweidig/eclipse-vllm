@@ -133,6 +133,7 @@ fn main() {
     };
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .on_menu_event(|app, event| desktop::handle_menu(app, event.id().as_ref()))
         .on_window_event(|window, event| {
             // A tray icon can outlive a closed webview. Release the instance
             // lock as well when the OS closes the only desktop window.
@@ -196,6 +197,7 @@ fn main() {
             skyuse::skyuse_status,
             updates::app_update,
             desktop::tray_update,
+            desktop::bar_menu,
             desktop::load_power,
             spark::spark_preferences,
             spark::spark_operation,

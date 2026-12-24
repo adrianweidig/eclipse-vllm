@@ -1,6 +1,7 @@
 import { escape as e, asPercent } from './state.mjs'
 import { icon as icon } from './icons.mjs'
-import { skyChip, skyTitle, skyCard } from './skyuse.mjs'
+import { localState, pinSlots, rail, visibilityItems, displaySections } from './model-cards.mjs'
+import { skyChip, skyTitle, skyCard, skyName } from './skyuse.mjs'
 import {
   Q,
   M,
@@ -16,7 +17,6 @@ import {
   saved,
   ready,
   inUse,
-  optional,
   meters,
   memory,
   estimate,
@@ -32,7 +32,6 @@ const disabled = (condition) => (condition ? 'disabled' : '')
 const chosen = (value) => (value ? 'selected' : '')
 const keyNames = (t) => ({
   ...names,
-  skyuse: 'SkyUse',
   vram: 'VRAM',
   shared: t('Shared', 'Geteilt'),
   ram: 'RAM',
@@ -166,26 +165,35 @@ export function strip(ctx) {
   const data = numbers(ctx)
   return `<div class="spStrip ${b.compact ? 'dense' : 'wide'}">
     <div class="grip" data-drag title="${t('Drag to another display', 'Auf einen anderen Bildschirm ziehen')}">${mark}<div><strong>Eclipse</strong>${condition(r, t)}</div></div>
-    ${families
-      .filter(visible)
-      .map((id, n) => {
-        const v = variantFor(id, r),
-          on = ready(r, v),
-          opt = saved(r, v)
-        const title = id === D ? (ctx.sky ? 'NVIDIA' : 'Decision') : names[id]
-        const details =
-          id === D && ctx.sky ? 'Decision · FP4' : precision(v) + ' · ' + size(opt.context_window || 8192)
-        const play = on ? t('Quick test', 'Kurztest') : t('Start', 'Start')
-        return `<div class="spSlot c${families.indexOf(id)} ${on ? 'isOn' : ''}">
-      <button data-act="sp-model" data-value="${id}" title="${names[id]} · ${t('Settings', 'Einstellungen')}">
-       <strong>${title}</strong><small>${details}</small></button>
-       ${tiny('sp-play', play + ' · ' + names[id], on ? 'terminal' : 'play', !!pending || (!on && r?.profile === 'gaming'), 'spRun', id)}
-       </div>`
-      })
-      .join('')}
-    ${visible('skyuse') ? skyChip(ctx.sky, t) : ''}
+    ${rail(
+      [
+        ...families.filter(visible).map((id) => {
+          const v = variantFor(id, r),
+            on = ready(r, v),
+            opt = saved(r, v)
+          const state = localState(r, v, t)
+          const text = id === D ? t('Text', 'Text') : precision(v)
+          const details = id === D ? text + ' · FP4' : text + ' · ' + size(opt.context_window || 8192)
+          const title = names[id] + ' · ' + state + ' · ' + t('Settings', 'Einstellungen')
+          const play = on ? t('Quick test', 'Kurztest') : t('Start', 'Start')
+          const starting = !on && inUse(r, v) && r.state === 'starting'
+          const failed = !on && inUse(r, v) && r.state === 'failed'
+          return {
+            role: id === D ? 'decision' : 'chat',
+            html: `<div class="spSlot c${families.indexOf(id)} ${on ? 'isOn' : failed ? 'failed' : ''}">
+          <button data-act="sp-model" data-value="${id}" title="${e(title)}" aria-label="${e(title)}">
+            <strong>${id === D ? 'NVIDIA' : names[id]}</strong><small>${e(starting || failed ? state : details)}</small></button>
+          ${tiny('sp-play', play + ' · ' + names[id], on ? 'terminal' : 'play', !!pending || starting || (!on && r?.profile === 'gaming'), 'spRun', id)}
+        </div>`,
+          }
+        }),
+        ...(ctx.sky && visible('skyuse') ? [{ role: 'decision', html: skyChip(ctx.sky, t) }] : []),
+        ...pinSlots(ctx),
+      ],
+      t,
+    )}
     <div class="spBarActions">
-    ${tiny('sp-stop', t('Stop models', 'Modelle stoppen'), 'stop', !r || !!r.error || r.desired !== 'on' || pending === 'stop', 'danger')}
+    ${tiny('sp-stop', t('Stop N1X models', 'N1X-Modelle stoppen'), 'stop', !r || !!r.error || r.desired !== 'on' || pending === 'stop', 'danger')}
     ${tiny('overview', t('Models', 'Modelle'), 'dash')}
     ${lib.profiles.length > 1 ? tiny('cycle', t('Next profile', 'Nächstes Profil'), 'next') : ''}</div>
     ${data
@@ -200,27 +208,28 @@ export function strip(ctx) {
 }
 
 export function appearance(ctx) {
-  const available = optional.filter((k) => k !== 'skyuse' || ctx.sky)
+  const available = visibilityItems(ctx)
   const { t, lib, info, select, button } = ctx,
     b = lib.sparkBar
   const check = (key, title, on) =>
-    `<label class="spCheck"><input type="checkbox" data-pref="${key}" ${on ? 'checked' : ''}>${e(title)}</label>`
+    `<label class="spCheck"><input type="checkbox" data-pref="${e(key)}" ${on ? 'checked' : ''}>${e(title)}</label>`
   return `<h2>${t('Control bar', 'Modellleiste')}</h2><p class="subtitle">${t(
-    'Drag the logo to another display. Hiding a model keeps it running.',
-    'Ziehe das Logo auf einen anderen Bildschirm. Ausgeblendete Modelle laufen weiter.',
+    'Drag the logo to move the bar. Right-click for display options. Hiding an item leaves the service running.',
+    'Am Logo verschieben, per Rechtsklick anpassen. Ausgeblendete Modelle laufen weiter.',
   )}</p>
   <div class="spPreview"><div class="grip">${ctx.mark}<strong>Eclipse</strong></div>
   ${available
-    .filter((k) => !b.hidden.includes(k))
-    .map((k) => `<span>${k === D ? 'Decision' : keyNames(t)[k]}</span>`)
+    .filter(([, , on]) => on)
+    .map(([, name]) => `<span>${e(name)}</span>`)
     .join('')}${icon('tune')}</div>
   <form id="appearance" class="fields spForm">${select('monitor', t('Screen', 'Bildschirm'), lib.monitor, [['', t('Primary display', 'Hauptbildschirm')], ...info.list.map((m, n) => [m.key, `${n + 1}  ·  ${m.width} × ${m.height}   ·   ${m.scale}%   ·   ${m.key}`])])}
     <div class="spRow">${check('pinned', t('Always on top', 'Im Vordergrund'), lib.pinned)}${check('compact', t('Compact', 'Kompakt'), b.compact)}${check('minimized', t('Hide at login', 'Bei Anmeldung ausblenden'), b.minimized)}</div>
     <label class="spRange"><span>${t('Transparency', 'Transparenz')}</span><input type="range" min="0" max="75" step="1" data-pref="transparency" value="${b.transparency}"><output id="spPercent">${b.transparency}%</output></label>
     <div class="spread"><strong>${t('Visible items', 'Sichtbare Elemente')}</strong><div class="actions">${ctl('minimal', 'Minimal', '', 'small flat')}${ctl('all', t('Show all', 'Alle anzeigen'), '', 'small flat')}</div></div>
-    <div class="spRow optional">${available.map((k) => check(k, keyNames(t)[k], !b.hidden.includes(k))).join('')}</div>
+    <div class="visibilityGroups">${displaySections(ctx, check)}</div>
+    ${lib.profiles.some((p) => p.kind !== 'spark' && p.id !== lib.active) ? `<small>${t('Pinned connections are checked every 30 seconds while the bar is visible.', 'Angeheftete Verbindungen werden bei sichtbarer Leiste alle 30 Sekunden geprüft.')}</small>` : ''}
   </form>
-  <footer>${button('center', t('Center', 'Zentrieren'), 'desktop', 'flat')}${button('bar', t('Show bar', 'Leiste anzeigen'), 'bar', 'primary')}</footer>`
+  <footer>${button('catalog', t('Manage models', 'Modelle verwalten'), 'cube', 'flat')}${button('center', t('Center', 'Zentrieren'), 'desktop', 'flat')}${button('bar', t('Show bar', 'Leiste anzeigen'), 'bar', 'primary')}</footer>`
 }
 
 function download({ r, t, lib, pending }) {
@@ -250,14 +259,14 @@ function modelButton(ctx, id) {
     precision(v),
     size(values.context_window || 8192),
     ...(id === D
-      ? [t('Ranking', 'Auswahl')]
+      ? [t('Text ranking', 'Textauswahl')]
       : [values.ssd_offload ? 'SSD' : 'GPU', ...(id === Q || values.vision ? ['Vision'] : [])]),
   ].join(' · ')
   return `<div class="spCard c${families.indexOf(id)} ${on ? 'isOn' : ''}">
     <button class="spCardName" data-act="sp-model" data-value="${id}">
      <span class="spSigil">${icon(['cube', 'spark', 'tune'][families.indexOf(id)], 21)}</span>
      <span><strong>${names[id]}</strong><small>${description}</small></span></button>
-    ${on ? `<span class="spLive">${id === D && r.variant !== D ? t('Paired', 'Parallel') : t('Running', 'Aktiv')}</span>` : ''}
+    <span class="spLive ${on ? '' : 'off'}">${e(localState(r, v, t))}</span>
     ${ctl('play', title, on ? 'terminal' : prepare ? 'hide' : 'play', 'small spPlay', !!pending || loading || !r || !!r.error || (!on && r.profile === 'gaming'), id)}
     ${tiny('sp-model', t('Settings', 'Einstellungen') + ' · ' + names[id], 'tune', false, 'flat', id)}
     </div>`
@@ -269,11 +278,14 @@ export function dashboard(ctx) {
     gpu = device.gpu_live || {}
   const active = names[family(r.variant)] || 'vLLM',
     paired = r.decision_ready && r.variant !== D
-  const phase = r.phase_seconds && !r.ready && on ? ' · ' + Math.floor(r.phase_seconds) + ' s' : ''
+  const phase =
+    r.phase_seconds && !r.ready && !r.waiting_for_vision && on
+      ? ' · ' + Math.floor(r.phase_seconds) + ' s'
+      : ''
   const title = gaming
     ? t('Gaming pause', 'Gaming-Pause')
     : on
-      ? active + (paired ? (ctx.sky ? ' + NVIDIA Decision' : ' + Decision') : '')
+      ? active + (paired ? ' + NVIDIA Decision' : '')
       : t('Local models', 'Lokale Modelle')
   const headline = device.installed_bytes
     ? fmt(device.installed_bytes / gib, lib, 0) + ' GiB'
@@ -285,6 +297,15 @@ export function dashboard(ctx) {
     gpu.pstate != null ? 'P' + gpu.pstate : null,
     r.cache_usage != null ? 'KV ' + asPercent(r.cache_usage * 100) : null,
   ].filter(Boolean)
+  if (r.waiting_for_vision)
+    telemetry.splice(
+      0,
+      telemetry.length,
+      t(
+        'Waiting for the local vision service to release GPU memory.',
+        'Wartet, bis der lokale Bilddienst GPU-Speicher freigibt.',
+      ),
+    )
   const error = r.error || (r.docker === false ? 'docker' : r.state === 'failed' ? 'spark_start' : null)
   return `<section class="spDash">
     <div class="spHero">
@@ -293,21 +314,29 @@ export function dashboard(ctx) {
       <div class="spHeroStats">${e(telemetry.join('  ·  ') || t('Windows · Local vLLM', 'Windows · Lokales vLLM'))}${phase}</div>
     </div>
     <div class="spGauges" title="${t('Shared graphics memory is part of system memory.', 'Geteilter Grafikspeicher ist Teil des Arbeitsspeichers.')}">${gauges(ctx)}</div>
-    ${error ? `<div class="spWarning">${e(explain(error))}${ctl('probe', t('Retry', 'Erneut prüfen'), 'refresh', 'small')}</div>` : ''}
+    ${error ? `<div class="spWarning">${r.clean_exit ? t('The container exited normally. Start it again when ready.', 'Der Container wurde regulär beendet. Du kannst ihn wieder starten.') : e(explain(error))}${r.state === 'failed' && !r.error && r.desired === 'on' ? ctl('play', t('Retry start', 'Erneut starten'), 'play', 'small', !!pending, family(r.variant)) : ctl('probe', t('Refresh', 'Erneut prüfen'), 'refresh', 'small')}</div>` : ''}
     ${download(ctx)}
-    <div class="spHead"><h4>${t('Models', 'Modelle')}</h4><span class="spQueue">${e(r.active ?? '—')} ${t('active', 'aktiv')} &nbsp; · &nbsp; ${e(r.queued ?? '—')} ${t('queued', 'wartend')}${tiny('discover', t('Refresh', 'Aktualisieren'), 'refresh', false, 'flat')}</span></div>
-    <div class="spList">${families.map((id) => modelButton(ctx, id)).join('')}</div>
-    ${skyCard(ctx.sky, t)}
+    <div class="spHead"><h4>Chat</h4><span class="spQueue">${e(r.active ?? '—')} ${t('active', 'aktiv')} &nbsp; · &nbsp; ${e(r.queued ?? '—')} ${t('queued', 'wartend')}${tiny('discover', t('Refresh', 'Aktualisieren'), 'refresh', false, 'flat')}</span></div>
+    <div class="spList">${[Q, M].map((id) => modelButton(ctx, id)).join('')}</div>
+    <div class="spHead"><h4>Decision</h4>${ctx.button('catalog', t('All models', 'Alle Modelle'), 'next', 'flat small reverse')}</div>
+    <div class="spList">${modelButton(ctx, D)}${skyCard(ctx.sky, t)}</div>
     <div class="spFoot">
       ${ctl('access', t('API access', 'API-Zugang'), 'key', 'small')}
       ${ctl('display', t('Display', 'Display') + ' ' + (r.keep_display ? t('on', 'an') : t('auto', 'auto')), 'desktop', 'small ' + (r.keep_display ? 'enabled' : ''), !!error || !!pending)}
       ${ctl('gaming', gaming ? t('Resume', 'Fortsetzen') : 'Gaming', 'power', 'small ' + (gaming ? 'enabled' : ''), !!error || !!pending)}
-      ${ctl('stop', t('Stop models', 'Modelle stoppen'), 'stop', 'small danger', !on || !!r.error || pending === 'stop')}
+      ${ctl('stop', t('Stop N1X models', 'N1X-Modelle stoppen'), 'stop', 'small danger', !on || !!r.error || pending === 'stop')}
     </div>
   </section>`
 }
-const tabs = ({ t, v, r }) =>
-  `<div class="spTabs">${families.map((id, n) => `<button data-act="sp-model" data-value="${id}" aria-pressed="${family(v) === id}" class="c${n}"><b class="${ready(r, variantFor(id, r)) ? 'isOn' : ''}"></b>${names[id]}</button>`).join('')}</div>`
+const tabs = ({ t, v, r, sky }) => {
+  const tab = (id) =>
+    `<button data-act="sp-model" data-value="${id}" aria-pressed="${family(v) === id}" class="c${families.indexOf(id)}"><b class="${ready(r, variantFor(id, r)) ? 'isOn' : ''}"></b>${e(names[id])}</button>`
+  return `<div class="modelTabs">
+    <div role="group" aria-label="Chat"><span>Chat</span>${tab(Q)}${tab(M)}</div>
+    <div role="group" aria-label="Decision"><span>Decision</span>${tab(D)}
+    ${sky ? `<button data-act="skyuse" title="${e(skyTitle(sky, t))}">${icon('vision', 15)}${e(skyName(sky, t))}</button>` : ''}</div>
+  </div>`
+}
 function fields(ctx) {
   const { t, v, x } = ctx
   const row = (key, name, values) => inputs(name, values, key, x[key])
@@ -357,7 +386,7 @@ function fields(ctx) {
           (v === LONG ? [0, 1] : [0, 1, 2, 3]).map((n) => [n, n || t('Off', 'Aus')]),
         ),
     ...(v === M ? [row('vision', 'Vision', toggle)] : []),
-    row('with_decision', t('Run Decision too', 'Decision parallel'), toggle),
+    row('with_decision', t('Pair NVIDIA Decision', 'NVIDIA Decision parallel'), toggle),
   ]
   return `<div class="spLines">${common.join('')}</div>`
 }
@@ -372,7 +401,7 @@ export function editor(ctx) {
   const disabledSave = disabled || !dirty || (live && restart)
   const dedicated = memory(r, device).vram[1] / gib || 72
   const { budget, kv, shared } = estimate(v, x, dedicated)
-  const title = v === D ? t('Decision model', 'Entscheidungsmodell') : names[family(v)]
+  const title = names[family(v)]
   const specs =
     v === D
       ? 'NVFP4 · 8K · GPU'
@@ -409,7 +438,7 @@ export function editor(ctx) {
   }
   <div class="spEstimate"><div><small>${t('Estimated VRAM', 'VRAM-Schätzung')}</small><strong>≈ ${fmt(budget, lib)} GiB</strong></div>
     <div><span>${kvLabel}</span><span>${sharedLabel}</span></div>
-    <div><span>${x.with_decision ? t('Includes Decision', 'Inkl. Decision') : v === D ? t('GPU only', 'Nur GPU') : t('Includes cache', 'Inkl. Cache')}</span>
+    <div><span>${x.with_decision ? t('With NVIDIA Decision', 'Mit NVIDIA Decision') : v === D ? t('GPU only', 'Nur GPU') : t('Includes cache', 'Inkl. Cache')}</span>
       <span>${v === D ? 'NVFP4' : x.ssd_offload ? t('Embeddings on SSD', 'Embeddings auf SSD') : t('Embeddings on GPU', 'Embeddings auf GPU')}</span></div></div>
   ${download(ctx)}
   <footer>
@@ -462,7 +491,9 @@ export function trialView(ctx) {
       : answer?.detail ||
           (available
             ? t('Ready', 'Bereit')
-            : t('Start this model to run a test.', 'Modell für einen Test starten.')),
+            : localState(r, v, t) +
+              ' · ' +
+              t('Start this model to run a test.', 'Modell für einen Test starten.')),
   )}</div>
   <footer>
     ${ctl('copy', t('Copy result', 'Ergebnis kopieren'), 'copy', 'flat', !answer?.text || writing)}

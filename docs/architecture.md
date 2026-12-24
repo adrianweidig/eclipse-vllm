@@ -25,6 +25,7 @@ Rust desktop process
 | [CLI hand-off](../src-tauri/src/assistant.rs) | CLI detection, interactive login, setup brief and terminal launch |
 | [Connection proposals](../src-tauri/src/discovery.rs) | Bounded, per-session schema and profile validation before [append-only import](../ui/connections.mjs) |
 | [SkyUse visibility](../src-tauri/src/skyuse.rs) | Windows-only observation of the configured local model, its API status and live defaults |
+| [Model cards](../ui/model-cards.mjs) | Group by role, require an exact ID for a pinned model, keep display preferences out of host commands and route the native context menu |
 | [Desktop updates](../src-tauri/src/updates.rs) | Signed releases, policy, verified staging and installation with a restart-loop guard |
 | [Desktop](../src-tauri/src/desktop.rs) | Monitor work areas, scaling, tray and compact mode |
 | [RTX Spark controller](../src-tauri/src/spark.rs) | Saved profile lookup, operation allowlist, private clipboard handling and versioned WSL bootstrap |

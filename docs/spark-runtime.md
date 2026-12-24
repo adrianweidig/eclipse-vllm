@@ -71,7 +71,7 @@ The other types are `noul` for exactly two alternatives ordered false then true,
 
 The embedded [host package](../src-tauri/spark) uses the Python standard library. vLLM, CUDA and model-specific Python dependencies run inside the pinned containers. [Recipes](../src-tauri/spark/recipes.py) list the exact image digests, checkpoint revisions and accepted settings. The helper uses the local default Docker context, publishes only to IPv4 loopback, runs the model process under the regular Linux UID and mounts weights and helper files read-only. The process receives its API key from a read-only file. No startup daemon is added.
 
-On Windows, Eclipse creates `%APPDATA%\io.github.adrianweidig.eclipse-vllm\profiles.json` on save. It stores connection details and display preferences. The app reads available monitors and GPU counters on demand. Treat this folder as private. Closing the app leaves model processes running. To release their memory, use **Stop models**.
+On Windows, Eclipse creates `%APPDATA%\io.github.adrianweidig.eclipse-vllm\profiles.json` on save. It stores connection details and display preferences. The app reads available monitors and GPU counters on demand. Treat this folder as private. Closing the app leaves model processes running. To release their memory, use **Stop N1X models**.
 
 | Windows shortcut | Behavior |
 | --- | --- |

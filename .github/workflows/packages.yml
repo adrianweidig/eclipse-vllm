@@ -87,15 +87,15 @@ jobs:
           $app = Join-Path $env:LOCALAPPDATA 'Eclipse vLLM\eclipse-vllm.exe'
           $dir = Join-Path $env:APPDATA 'io.github.adrianweidig.eclipse-vllm'
           if ((Test-Path -LiteralPath $dir) -or (Test-Path -LiteralPath $app)) { throw 'Expected a fresh hosted runner' }
-          $previous = Join-Path $env:RUNNER_TEMP 'Eclipse-0.2.0.exe'
-          Invoke-WebRequest 'https://github.com/adrianweidig/eclipse-vllm/releases/download/v0.2.0/Eclipse-vLLM-0.2.0-windows-x64-setup.exe' -OutFile $previous
-          if ((Get-FileHash -LiteralPath $previous).Hash -ne '8ab81b356bb6fa19a2f0027c97cb746aac1e908a4edebfbfaf57892f32130e06') { throw 'Bootstrap package mismatch' }
+          $previous = Join-Path $env:RUNNER_TEMP 'Eclipse-0.3.0.exe'
+          Invoke-WebRequest 'https://github.com/adrianweidig/eclipse-vllm/releases/download/v0.3.0/Eclipse-vLLM-0.3.0-windows-x64-setup.exe' -OutFile $previous
+          if ((Get-FileHash -LiteralPath $previous).Hash -ne '67e702c4222cf7318e68b9b43bb6e7ceb326e6f0467a737c367a8e641d030b88') { throw 'Bootstrap package mismatch' }
           function Install-EclipsePackage([string]$File, [string[]]$Flags, [string]$Expected) {
             $p = Start-Process -FilePath $File -ArgumentList $Flags -WindowStyle Hidden -PassThru
             if (!$p.WaitForExit(90000) -or $p.ExitCode -ne 0) { throw 'Silent setup failed' }
             if ((Get-Item -LiteralPath $app).VersionInfo.FileVersion -ne $Expected) { throw 'Installed version mismatch' }
           }
-          Install-EclipsePackage $previous @('/S') '0.2.0'
+          Install-EclipsePackage $previous @('/S') '0.3.0'
           $null = New-Item -ItemType Directory -Path $dir -Force
           $settings = Join-Path $dir 'profiles.json'
           $sample = '{"profiles":[],"active":"","language":"de","pinned":true,"showLoad":true,"showGpu":false,"monitor":"Test","position":0.65,"bar":true,"sparkBar":{"compact":true,"minimized":false,"transparency":25,"hidden":["shared"]}}'
@@ -103,7 +103,7 @@ jobs:
           $before = (Get-FileHash -LiteralPath $settings).Hash
           Install-EclipsePackage $current.FullName @('/S','/UPDATE') $version
           if ((Get-FileHash -LiteralPath $settings).Hash -ne $before) { throw 'The installer changed user settings' }
-          Write-Host "Silent upgrade from 0.2.0 to $version preserved the settings file."
+          Write-Host "Silent upgrade from 0.3.0 to $version preserved the settings file."
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: eclipse-${{ matrix.name }}

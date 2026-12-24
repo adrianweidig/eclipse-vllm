@@ -34,6 +34,14 @@ To make a private service available to other desktop clients, use **Copy SSH tun
 ssh -N -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o ForwardAgent=no -L 127.0.0.1:8000:127.0.0.1:8000 -- spark-lab
 ```
 
+## Choose a model card
+
+1. Select **Models → Connect model**. Choose a connection type or use the assistant. Each generic connection gets one card. The N1X profile has dedicated controls for its built-in model families.
+2. Select the card. Choose a reported ID, type a specific ID or follow the first model in the server's model list. **Other ID** means the server is available but the selected ID was absent. **Unchecked** means there is no recent status sample. A fixed ID and a short label only affect display. Service controls apply to the entire service, including its other models.
+3. Assign the role or keep automatic grouping. A role is a display preference. It does not configure a client such as SkyUse, change the server's inference protocol or establish support for images.
+4. Pin the card to check that connection across profiles. The active profile stays visible. Eclipse checks additional pinned connections approximately every 30 seconds while the bar is visible. A compact N1X bar shows up to two extra cards and a regular connection shows up to three. The count opens the rest. **Check all** contacts all configured hosts on demand.
+5. Right-click the bar or press **Shift+F10** to choose visible items, transparency, compact mode, display, centering and always on top. Open **Control bar** to fine-tune the percentage. Drag the logo to reposition the bar.
+
 ## Start and stop existing services
 
 Choose **Existing vLLM API → Service control**, select the transport, then select **Docker**, **systemd · system** or **systemd · user**. Enter the host and use **Find vLLM services**. The account needs permission for the operation. A successful status check alone does not grant permission to start or stop a service.

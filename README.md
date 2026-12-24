@@ -18,6 +18,24 @@
 
 Eclipse is a free, open-source desktop client for **vLLM**. Keep the compact bar on a second screen, move it by dragging its logo and open the dashboard to change the active profile. Each profile links a service to a host and, optionally, a separate API address. Your desktop can be different from the machine that runs inference.
 
+## Bring your own vLLM models
+
+Open **Models → Connect model** to add an API, a managed host or an existing service. Choose **Chat**, **Decision · Text**, **Decision · Vision**, **Embeddings** or **Other**. Automatic grouping uses the model ID as a hint. You can override it at any time.
+
+![A chat service on a DGX Spark and a separate pinned vision model. Example data.](assets/models-bar.png)
+
+Each connection has a display card. Track a particular served ID or follow the first ID the server reports. A pinned card stays on the bar across profile changes. An exact match is required for a fixed ID to show **Ready**. Open a card to select its connection. Starting or stopping a service is a separate action.
+
+Right-click anywhere on the bar for transparency, visible items, compact mode, always on top, screen selection and centering. **Customize bar** includes a continuous 0–75% transparency control. You can also press **Shift+F10** while the bar has focus.
+
+<details><summary>See the model library and custom display settings</summary>
+
+![Local models grouped under Chat and Decision, with example data](assets/catalog-local.png)
+
+![Pin a model, choose an ID and set a short label](assets/card-settings.png)
+
+</details>
+
 ## Built on a 128 GB RTX Spark N1X laptop
 
 The optional **RTX Spark N1X** profile was developed on the [ASUS ProArt P16 H7607](https://www.asus.com/laptops/for-creators/proart/proart-p16-h7607/techspec/). Choose it in the Windows installer or add it later with **+**. The same installer also supports ordinary WSL and remote profiles.
@@ -25,8 +43,8 @@ The optional **RTX Spark N1X** profile was developed on the [ASUS ProArt P16 H76
 | What you want to do | In Eclipse |
 | --- | --- |
 | Serve a long document | Pick **Qwen 4 NVFP4** or **Mistral 5 Nano MXFP4**, then select 8K through 1M context. Preview the memory estimate as you change SSD embedding offload, parallel requests and speculative decoding. |
-| Rank alternatives while chat stays loaded | Turn on **Run Decision too**. NVIDIA Nemotron Decision NVFP4 also runs on its own. Test choices, yes/no or an ordered scale. |
-| Free up the GPU for a game | **Gaming** pauses the pair. Resume restores your selection. **Stop models** keeps the engines off until the next explicit start. |
+| Rank alternatives while chat stays loaded | Turn on **Pair NVIDIA Decision**. NVIDIA Nemotron Decision NVFP4 also runs on its own. Test choices, yes/no or an ordered scale. |
+| Free up the GPU for a game | **Gaming** pauses the pair. Resume restores your selection. **Stop N1X models** keeps the managed engines off until the next explicit start. |
 | Work on another screen | Drag the logo, hide individual models or meters, adjust transparency and keep the bar on top. |
 
 <p align="center"><a href="assets/spark-model.png"><img src="assets/spark-model.png" width="49%" alt="Mistral context, SSD offload, vision and memory estimate"></a> <a href="assets/spark-appearance.png"><img src="assets/spark-appearance.png" width="49%" alt="Select the screen and visible controls"></a></p>
@@ -35,9 +53,9 @@ The optional **RTX Spark N1X** profile was developed on the [ASUS ProArt P16 H76
 
 The [N1X family](https://www.nvidia.com/en-us/products/rtx-spark/specifications/) includes different memory configurations. The recipes target the 128 GB model. Windows shared GPU memory overlaps system RAM. Eclipse displays the segments separately. Context and concurrency share a cache budget, so a 1M window is not a promise of 1M tokens for each simultaneous request.
 
-### SkyUse on Windows
+### Optional vision decisions on Windows
 
-If SkyUse is installed, Eclipse shows its vision model separately from **NVIDIA Decision**, the text ranker. A click on SkyUse opens the model, service and scheduling details. **Ready** requires the expected model ID from a local API. **On demand** means SkyUse manages that profile and can release it between sessions. External SkyUse endpoints are never contacted. Hide the chip under **Control bar** if you prefer a shorter strip.
+When SkyUse is installed, its model appears under **Decision** alongside text rankers. Select **Clef Flash**, **D3 Flash** or the generic vision entry to see which service manages it. **Ready** requires the expected model ID from the local API. **On demand** means SkyUse can release the model between sessions. The integration keeps private IDs hidden and never contacts external SkyUse endpoints. SkyUse manages its own lifetime. Stopping the N1X models leaves it running.
 
 <details><summary>See the SkyUse status panel</summary>
 

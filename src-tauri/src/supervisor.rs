@@ -295,6 +295,21 @@ fn status(raw: &Value) -> Result<Value> {
     }
     let ready = raw["ready"] == true && raw["state"] == "ready" && raw["desired"] == "on";
     out["ready"] = json!(ready);
+    // Some controllers deliberately latch a regular Docker exit until the
+    // user requests a retry. Only forward the classification, never the log.
+    if raw["state"] == "failed"
+        && raw["detail"]
+            .as_str()
+            .is_some_and(|s| s.ends_with("Container exited, exit 0, OOMKilled=False"))
+    {
+        out["clean_exit"] = json!(true);
+    }
+    if model == MISTRAL
+        && raw["state"] == "starting"
+        && raw["detail"] == "Mistral wartet auf freien Speicher für den lokalen Bilddienst."
+    {
+        out["waiting_for_vision"] = json!(true);
+    }
     out["chat_ready"] = json!(ready && model != DECISION && raw["chat_ready"] == true);
     out["decision_ready"] = json!(decision_ready(raw));
     out["model_name"] = json!(name);
@@ -1054,6 +1069,19 @@ mod tests {
         }
         let prefs = preferences();
         assert!(prefs["hidden"].is_array() && prefs["pinned"].is_boolean());
+    }
+
+    #[test]
+    fn clean_exit_is_distinct_from_an_oom_and_redacts_logs() {
+        let mut raw = fixture();
+        raw["state"] = json!("failed");
+        raw["ready"] = json!(false);
+        raw["detail"] = json!("private. Container exited, exit 0, OOMKilled=False");
+        let output = status(&raw).unwrap();
+        assert_eq!(output["clean_exit"], true);
+        assert!(!output.to_string().contains("private"));
+        raw["detail"] = json!("Container exited, exit 137, OOMKilled=True");
+        assert!(status(&raw).unwrap().get("clean_exit").is_none());
     }
 
     #[test]

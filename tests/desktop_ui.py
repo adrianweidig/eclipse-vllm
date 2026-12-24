@@ -14,6 +14,16 @@ def check(lang, browser, directory):
         MOCK + """
         fake.flags = {target:'assisted',assistant:'codex'};
         fake.reply=null;
+        const previous=__TAURI__.core.invoke
+        fake.probes=[]
+        __TAURI__.core.invoke=async (k,args)=>{
+          if(k==='bar_menu'){fake.menu=args.options;return}
+          if(k==='operate'){
+            fake.probes.push([args.profile.id,args.action])
+            return {state:'ready',models:args.profile.kind==='ssh'?['Qwen/Qwen3-4B']:['lab/router','lab/vision-v2']}
+          }
+          return previous(k,args)
+        }
         """
     )
     errors = []
@@ -97,6 +107,49 @@ def check(lang, browser, directory):
         assert page.locator("[data-act=accept-connections]").count() == 0
         act("cancel-connections")
         assert page.evaluate("JSON.stringify(fake.lib)") == before
+        act("overview")
+        act("catalog")
+        act("catalog-check")
+        page.wait_for_selector(".catalogRow.verified")
+        page.wait_for_function("document.querySelectorAll('.catalogRow.verified').length===2")
+        assert page.locator("#notice.error:visible").count() == 0
+        assert page.evaluate("new Set(fake.probes.filter(([,a])=>a==='probe').map(([id])=>id)).size===2")
+        page.locator('button[data-act=edit-card][data-value="2"]').first.click()
+        page.select_option("#cardForm [name=model]",":manual")
+        page.fill("#cardForm [name=customId]","lab/private-alias")
+        assert page.locator("#cardForm [name=customId]").is_visible()
+        page.select_option("#cardForm [name=role]","vision")
+        page.select_option("#cardForm [name=model]","lab/vision-v2")
+        assert page.locator("#cardForm [name=customId]").is_hidden()
+        page.fill("#cardForm [name=alias]","Atlas Vision")
+        page.check("#cardForm [name=pinned]")
+        fit()
+        snap("card-settings")
+        page.locator("#cardForm button[type=submit]").click()
+        page.wait_for_selector(".catalogGroup.decision .verified")
+        assert "Atlas Vision" in page.locator(".catalogGroup.decision").inner_text()
+        assert page.evaluate("fake.lib.cards[0].model==='lab/vision-v2'")
+        assert page.evaluate("fake.lib.active==='1'")
+        assert not page.evaluate("fake.probes.some(([,a])=>!['probe','discover'].includes(a))")
+        fit()
+        snap("catalog")
+        act("bar")
+        page.set_viewport_size({"width":page.evaluate("lastSize.width"),"height":56})
+        page.wait_for_selector(".linkedSlot.confirmed")
+        fit(".strip")
+        snap("models-bar")
+        page.locator(".focusModel").click(button="right")
+        assert page.evaluate("!fake.menu.spark && fake.menu.items.some(([k])=>k==='showGpu')")
+        act("use-profile")
+        page.wait_for_function("fake.lib.active==='2'")
+        assert "Atlas Vision" in page.locator(".focusModel").inner_text()
+        assert page.evaluate("fake.lib.cards[0].pinned")
+        assert page.locator("#notice.error:visible").count()==0
+        page.set_viewport_size({"width":950,"height":738})
+        act("overview")
+        act("selectModel")
+        assert page.input_value("#cardForm [name=model]")=="lab/router"
+        assert page.evaluate("fake.lib.cards[0].model==='lab/vision-v2'")
         assert not errors, errors
     except Exception:
         snap("desktop-failure")

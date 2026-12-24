@@ -1,3 +1,4 @@
+import { toggleDisplay } from './model-cards.mjs'
 import * as components from './spark-view.mjs'
 import {
   Q,
@@ -200,8 +201,7 @@ export function createSpark(host) {
   }
   async function refreshTray() {
     const ctx = context(),
-      { r, lib, info, env } = ctx
-    if (env.os !== 'windows') return
+      { r, lib, info } = ctx
     try {
       tray = await invoke('tray_update', {
         spark: connected(),
@@ -394,6 +394,20 @@ export function createSpark(host) {
       p.target = ''
       return render()
     }
+    if (['minimal', 'all'].includes(action) && view === 'appearance') {
+      await save({
+        ...lib,
+        showLoad: action === 'all',
+        showGpu: action === 'all',
+        cards: action === 'minimal' ? (lib.cards || []).map((c) => ({ ...c, pinned: false })) : lib.cards,
+        sparkBar: {
+          ...lib.sparkBar,
+          compact: action === 'minimal' || lib.sparkBar.compact,
+          hidden: action === 'minimal' ? [...optional] : [],
+        },
+      })
+      return render()
+    }
     if (!isSpark(active) || active.id !== p?.id) return
     switch (action) {
       case 'import':
@@ -511,17 +525,6 @@ export function createSpark(host) {
       case 'trial-kind':
         mode = JSON.parse(id)
         return render()
-      case 'minimal':
-      case 'all':
-        await save({
-          ...lib,
-          sparkBar: {
-            ...lib.sparkBar,
-            compact: action === 'minimal' || lib.sparkBar.compact,
-            hidden: action === 'minimal' ? [...optional] : [],
-          },
-        })
-        return render()
     }
   }
   function input(field) {
@@ -538,6 +541,10 @@ export function createSpark(host) {
     const key = field.dataset.pref
     const bar = { ...lib.sparkBar }
     if (key === 'pinned') return save({ ...lib, pinned: field.checked })
+    if (key === 'showGpu' || key === 'showLoad' || lib.profiles.some((p) => p.id === key)) {
+      await save(toggleDisplay(lib, 'visible:' + key))
+      return render()
+    }
     if (optional.includes(key)) {
       const hidden = new Set(bar.hidden)
       if (field.checked) hidden.delete(key)
@@ -562,7 +569,14 @@ export function createSpark(host) {
       select(family(r.variant) || Q)
       return go('models')
     }
-    if (!isSpark(active)) return
+    if (payload === 'appearance' || payload === 'catalog') return go(payload)
+    if (payload === 'add' && snapshot().view === 'bar') return go('welcome')
+    if (
+      ['compact', 'pinned', 'center'].includes(payload) ||
+      payload.startsWith('fade:') ||
+      payload.startsWith('visible:')
+    )
+      return host.displayAction(payload)
     if (payload.startsWith('screen:')) {
       const monitor = payload.slice(7)
       if (info.list.some((m) => m.key === monitor)) {
@@ -572,7 +586,7 @@ export function createSpark(host) {
       }
       return
     }
-    if (payload === 'appearance') return go('appearance')
+    if (!isSpark(active)) return
     if (payload === 'trial') {
       v = r.variant || SHORT
       return go('trial')

@@ -6,6 +6,24 @@ Eclipse steuert **vLLM** über eine schmale Desktop-Leiste. Du kannst einen Serv
 
 ![Kompakte Eclipse-Leiste auf RTX Spark N1X mit Beispieldaten](assets/spark-bar-de.png)
 
+## Eigene vLLM-Modelle
+
+Unter **Modelle → Modell anbinden** kannst du eine API, einen verwalteten Host oder einen bestehenden Dienst hinzufügen. Wähle **Chat**, **Decision · Text**, **Decision · Bild**, **Einbettungen** oder **Weitere**. Die automatische Zuordnung orientiert sich an der Modell-ID. Du kannst sie jederzeit ändern.
+
+![Chat auf einem DGX Spark mit einem zusätzlichen Bildmodell. Beispieldaten.](assets/models-bar-de.png)
+
+Pro Verbindung gibt es eine Modellkarte. Folge der ersten gemeldeten ID oder wähle eine feste Modell-ID. Bei einer festen ID zeigt Eclipse erst **Bereit**, wenn vLLM genau dieses Modell meldet. Angeheftete Karten bleiben beim Profilwechsel sichtbar. Ein Klick wechselt zur Verbindung. Den Dienst startest und stoppst du separat.
+
+**Rechtsklick auf die Leiste** öffnet Transparenz, sichtbare Elemente, Kompaktmodus, Vordergrund, Bildschirmwahl und Zentrieren. Unter **Leiste anpassen** kannst du die Transparenz von 0 bis 75 % fein einstellen. Wenn die Leiste den Fokus hat, öffnet **Umschalt+F10** dasselbe Menü.
+
+<details><summary>Modellübersicht und eigene Anzeige ansehen</summary>
+
+![Chat und Decision in der Modellverwaltung. Beispieldaten.](assets/catalog-local-de.png)
+
+![Modell-ID, Aufgabe und eigener Anzeigename](assets/card-settings-de.png)
+
+</details>
+
 ## RTX Spark N1X im ASUS ProArt P16
 
 Das optionale Profil **RTX Spark N1X** ist auf einem [ASUS ProArt P16 H7607](https://www.asus.com/laptops/for-creators/proart/proart-p16-h7607/techspec/) mit 128 GB entstanden. Wähle es im Windows-Installer oder später über **+**. Dieselbe App kann zusätzlich einen DGX Spark, einen Linux-Server oder ein normales WSL-Profil steuern.
@@ -25,9 +43,9 @@ Eclipse speichert die Profilauswahl unter `%APPDATA%\io.github.adrianweidig.ecli
 
 Die [N1X-Varianten](https://www.nvidia.com/en-us/products/rtx-spark/specifications/) unterscheiden sich in der Speicherausstattung. Die Modellprofile sind auf 128 GB ausgelegt. Der geteilte GPU-Speicher ist Teil des Arbeitsspeichers. Parallele Anfragen teilen sich den KV-Cache. Ein Fenster mit 1M Tokens steht daher nicht automatisch jeder parallelen Anfrage vollständig zur Verfügung. [Anforderungen, Downloads und Testumfang](docs/spark-runtime.md)
 
-### SkyUse auf Windows
+### Optionale Bildentscheidungen unter Windows
 
-Bei installiertem SkyUse zeigt die Leiste dessen Bildmodell neben dem Textbewerter **NVIDIA Decision**. Ein Klick auf SkyUse öffnet die Details. **Bereit** erfordert die erwartete Modell-ID in der lokalen Modellliste. **Auf Abruf** kennzeichnet ein verwaltetes Profil, das zwischen Sitzungen entladen sein kann. Externe SkyUse-Endpunkte fragt Eclipse nie ab. Unter **Modellleiste** kannst du die Anzeige ausblenden.
+Bei installiertem SkyUse steht das Bildmodell unter **Decision** neben den Textbewertern. Klicke auf **Clef Flash**, **D3 Flash** oder den allgemeinen Eintrag für das Bildmodell, um den zugehörigen Dienst zu prüfen. **Bereit** erfordert die erwartete Modell-ID in der lokalen Modellliste. **Auf Abruf** kennzeichnet ein verwaltetes Profil, das zwischen Sitzungen entladen sein kann. Private Modellnamen bleiben verborgen. Die Integration fragt keine externen SkyUse-Endpunkte ab. **N1X-Modelle stoppen** lässt SkyUse weiterlaufen.
 
 <details><summary>Status des Bildmodells ansehen</summary>
 

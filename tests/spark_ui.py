@@ -30,6 +30,7 @@ __TAURI__.core.invoke=async (k,args)=>{
       gpu_live:{load:72,temperature:66,sm_mhz:2100,pstate:0},
       gpu_segments:{dedicated_bytes:72*gib,dedicated_used_bytes:68.5*gib,shared_bytes:27.2*gib,shared_used_bytes:3.4*gib}};
     if(k==='tray_update'||k==='load_power')return true;
+    if(k==='bar_menu'){fake.barMenu=args.options;return}
     if(k==='spark_preferences')return {position:.6,screen:'demo',pinned:true,transparency:25,compact:true,minimized:false,hidden:[]};
     if(k==='spark_operation'){
       historyActions.push(args);
@@ -136,10 +137,28 @@ def smoke(lang, browser, directory, fresh=False):
         assert page.locator(".spSlot").count() == 3
         assert page.locator(".skyChip").count() == 1
         assert page.locator(".skyChip.confirmed").count() == 0
+        assert page.locator(".roleRail.decision strong").all_text_contents() == ["NVIDIA","Clef Flash"]
+        assert page.locator(".roleRail.chat strong").all_text_contents() == ["Qwen 4","Mistral 5 Nano"]
+        assert page.locator("nav [data-act=skyuse]").count() == 0
         assert page.locator(".spSlot strong,.spSlot small").evaluate_all(
             "els=>els.every(e=>e.scrollWidth<=e.clientWidth+1)"
         )
         snap("spark-bar")
+        page.locator(".skyChip").click(button="right")
+        assert page.evaluate("fake.barMenu.transparency===25 && fake.barMenu.spark")
+        assert page.evaluate("fake.barMenu.items.some(([k,v])=>k==='skyuse' && v.includes('Clef'))")
+        page.evaluate("signal('fade:40')")
+        page.wait_for_function("getComputedStyle(document.querySelector('#app')).opacity === '0.6'")
+        page.evaluate("signal('visible:skyuse')")
+        page.wait_for_selector(".skyChip",state="detached")
+        assert page.evaluate("lastSize.passive && lastSize.bar")
+        page.evaluate("signal('visible:skyuse')")
+        page.wait_for_selector(".skyChip")
+        page.evaluate("signal('pinned')")
+        assert page.evaluate("!lastSize.pinned && !lastSize.passive")
+        page.evaluate("signal('pinned')")
+        page.evaluate("signal('fade:25')")
+        assert not page.evaluate("historyActions.some(a=>['start','stop','save'].includes(a.action))")
         expand("appearance")
         assert page.evaluate("getComputedStyle(document.querySelector('#app')).opacity === '1'")
         snap("spark-appearance")
@@ -170,6 +189,15 @@ def smoke(lang, browser, directory, fresh=False):
         page.evaluate("document.getElementById('notice').hidden=true")
         act("sp-start")
         page.locator("dialog button[value=cancel]").click()
+        act("overview")
+        act("catalog")
+        assert page.locator(".catalogGroup.decision .catalogRow").count()==2
+        assert page.locator(".catalogGroup.chat .catalogRow").count()==2
+        assert page.locator("#notice.error:visible").count() == 0
+        fit()
+        snap("catalog-local")
+        act("catalog-spark", '[data-value="nemotron-decision"]')
+        page.wait_for_selector(".spDecision")
         act("overview")
         act("sp-play", '[data-value="nemotron-decision"]')
         page.wait_for_selector("[data-trial=options]")

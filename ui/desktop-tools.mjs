@@ -37,11 +37,9 @@ export function createDesktopTools({
       return
     }
     if (JSON.stringify(before) === JSON.stringify(sky)) return
-    const spark = lib.profiles.some((p) => p.id === lib.active && p.kind === 'spark')
-    if (!spark && view !== 'skyuse' && (view !== 'overview' || !!before === !!sky)) return
     if (!!before !== !!sky && view === 'bar' && !lib.sparkBar.hidden.includes('skyuse'))
       await place(false, true)
-    if (['skyuse', 'bar', 'overview'].includes(view)) refreshView()
+    if (['skyuse', 'bar', 'overview', 'catalog', 'appearance'].includes(view)) refreshView()
   }
 
   async function update(operation, mode) {
@@ -181,7 +179,7 @@ export function createDesktopTools({
           ? 120000
           : state.info.visible === false
             ? 30000
-            : ['skyuse', 'overview', 'bar'].includes(state.view)
+            : ['skyuse', 'overview', 'bar', 'catalog'].includes(state.view)
               ? 5000
               : 15000
         const elapsed = Date.now() - lastSky

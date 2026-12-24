@@ -211,7 +211,69 @@ struct TrayState {
     tooltip: String,
 }
 
-fn menu(app: &AppHandle, options: &TrayOptions) -> tauri::Result<Menu<tauri::Wry>> {
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BarMenu {
+    german: bool,
+    spark: bool,
+    transparency: u8,
+    compact: bool,
+    pinned: bool,
+    monitor: String,
+    items: Vec<(String, String, bool)>,
+    keep_display: bool,
+    gaming: bool,
+}
+
+fn display_key(id: &str) -> bool {
+    matches!(
+        id,
+        "qwen4"
+            | "mistral-5-nano"
+            | "nemotron-decision"
+            | "skyuse"
+            | "vram"
+            | "ram"
+            | "shared"
+            | "showLoad"
+            | "showGpu"
+    ) || (id.len() == 36 && uuid::Uuid::parse_str(id).is_ok())
+}
+
+#[tauri::command]
+pub async fn bar_menu(window: WebviewWindow, options: BarMenu) -> Result<()> {
+    if options.transparency > 75
+        || options.items.len() > 42
+        || options.items.iter().any(|(key, name, _)| {
+            !display_key(key)
+                || name.is_empty()
+                || name.chars().count() > 96
+                || name.chars().any(char::is_control)
+        })
+    {
+        return Err("display".into());
+    }
+    let settings = TrayOptions {
+        german: options.german,
+        spark: options.spark,
+        keep_display: options.keep_display,
+        gaming: options.gaming,
+        monitor: options.monitor.clone(),
+        screens: monitors(&window)
+            .unwrap_or_default()
+            .iter()
+            .map(|m| (key(m), m.size().width, m.size().height))
+            .collect(),
+    };
+    let popup = menu(window.app_handle(), &settings, Some(&options)).map_err(|_| "display")?;
+    window.popup_menu(&popup).map_err(|_| "display".into())
+}
+
+fn menu(
+    app: &AppHandle,
+    options: &TrayOptions,
+    bar: Option<&BarMenu>,
+) -> tauri::Result<Menu<tauri::Wry>> {
     let tr = |de: &'static str, en: &'static str| if options.german { de } else { en };
     let mut builder = MenuBuilder::new(app)
         .text(
@@ -219,6 +281,50 @@ fn menu(app: &AppHandle, options: &TrayOptions) -> tauri::Result<Menu<tauri::Wry
             tr("Eclipse ein- / ausblenden", "Show / hide Eclipse"),
         )
         .separator();
+    if let Some(b) = bar {
+        let check = |id: &str, name: &str, checked: bool| {
+            CheckMenuItem::with_id(app, id, name, true, checked, None::<&str>)
+        };
+        let mut fade = SubmenuBuilder::new(app, tr("Transparenz", "Transparency"));
+        let mut levels = vec![0, 10, 25, 40, 55, 75, b.transparency];
+        levels.sort_unstable();
+        levels.dedup();
+        for value in levels {
+            fade = fade.item(&check(
+                &format!("fade:{value}"),
+                &format!("{value} %"),
+                value == b.transparency,
+            )?);
+        }
+        fade = fade
+            .separator()
+            .text("appearance", tr("Genau einstellen …", "Adjust precisely…"));
+        builder = builder
+            .text("catalog", tr("Modelle verwalten", "Manage models"))
+            .text("add", tr("Modell anbinden …", "Connect model…"))
+            .separator()
+            .item(&fade.build()?);
+        if !b.items.is_empty() {
+            let mut items = SubmenuBuilder::new(app, tr("Sichtbare Elemente", "Visible items"));
+            for (id, name, checked) in &b.items {
+                items = items.item(&check(
+                    &format!("visible:{id}"),
+                    &name.replace('&', "&&"),
+                    *checked,
+                )?);
+            }
+            builder = builder.item(&items.build()?);
+        }
+        builder = builder
+            .item(&check("compact", tr("Kompakt", "Compact"), b.compact)?)
+            .item(&check(
+                "pinned",
+                tr("Immer im Vordergrund", "Always on top"),
+                b.pinned,
+            )?)
+            .text("center", tr("Leiste zentrieren", "Center bar"))
+            .separator();
+    }
     if options.spark {
         builder = builder
             .text("play:qwen4", tr("Qwen 4 starten", "Start Qwen 4"))
@@ -268,7 +374,7 @@ fn menu(app: &AppHandle, options: &TrayOptions) -> tauri::Result<Menu<tauri::Wry
         }
         builder = builder.item(&submenu.build()?);
     }
-    if options.spark {
+    if bar.is_some() || options.spark {
         builder = builder
             .text("appearance", tr("Leiste anpassen", "Customize bar"))
             .separator();
@@ -330,7 +436,7 @@ pub fn tray_update(
             .collect(),
     };
     if cache.options.as_ref() != Some(&options)
-        && menu(app, &options)
+        && menu(app, &options, None)
             .and_then(|next| icon.set_menu(Some(next)))
             .is_ok()
     {
@@ -339,7 +445,7 @@ pub fn tray_update(
     true
 }
 
-fn handle_menu(app: &AppHandle, action: &str) {
+pub fn handle_menu(app: &AppHandle, action: &str) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
@@ -354,7 +460,17 @@ fn handle_menu(app: &AppHandle, action: &str) {
         | "trial"
         | "display"
         | "gaming"
+        | "catalog"
+        | "add"
+        | "compact"
+        | "pinned"
+        | "center"
         | "appearance" => {}
+        _ if action
+            .strip_prefix("fade:")
+            .and_then(|s| s.parse::<u8>().ok())
+            .is_some_and(|v| v <= 75) => {}
+        _ if action.strip_prefix("visible:").is_some_and(display_key) => {}
         _ => {
             let Some(id) = action.strip_prefix("screen:") else {
                 return;
@@ -375,7 +491,7 @@ fn handle_menu(app: &AppHandle, action: &str) {
 
 pub fn tray(app: &mut tauri::App) -> tauri::Result<()> {
     app.manage(Mutex::new(TrayState::default()));
-    let initial = menu(app.handle(), &TrayOptions::default())?;
+    let initial = menu(app.handle(), &TrayOptions::default(), None)?;
     TrayIconBuilder::with_id(TRAY)
         .icon(tauri::image::Image::from_bytes(include_bytes!(
             "../icons/128x128.png"
@@ -383,7 +499,6 @@ pub fn tray(app: &mut tauri::App) -> tauri::Result<()> {
         .tooltip("Eclipse · vLLM")
         .menu(&initial)
         .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| handle_menu(app, event.id().as_ref()))
         .on_tray_icon_event(move |tray, event| {
             if matches!(
                 event,

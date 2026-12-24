@@ -20,7 +20,7 @@ const service = (r, t) =>
     external: t('Not probed', 'Nicht abgefragt'),
   })[r?.service] || t('Unknown', 'Unbekannt')
 
-const short = (s, t) => {
+export const skyState = (s, t) => {
   if (s?.enabled === false) return t('Events only', 'Nur Ereignisse')
   if (s?.decision?.service === 'ready') return t('Ready', 'Bereit')
   if (s?.source === 'external') return t('External', 'Extern')
@@ -36,24 +36,38 @@ export const skyTitle = (s, t) =>
   ['SkyUse', s?.decision ? model(s.decision, t) : null, source(s, t), service(s?.decision, t)]
     .filter(Boolean)
     .join(' · ')
+export const skySummary = (s, t) =>
+  [
+    t('Vision', 'Bild'),
+    'SkyUse',
+    s.decision?.model,
+    s.source === 'external' ? t('External', 'Extern') : s.decision ? protocol(s.decision) : source(s, t),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+export function skyName(s, t) {
+  const id = s?.decision?.model
+  return (
+    { 'Cloudflare/clef-flash': 'Clef Flash', 'vllm-sr/d3-flash': 'D3 Flash' }[id] ||
+    id?.split('/').pop() ||
+    t('Vision model', 'Bildmodell')
+  )
+}
 export function skyChip(s, t) {
   if (!s) return ''
-  const id = s.decision?.model
-  const tag = id === 'Cloudflare/clef-flash' ? 'Clef' : id === 'vllm-sr/d3-flash' ? 'D3' : ''
-  const state = short(s, t)
   const verified = s.enabled && s.decision?.service === 'ready'
-  return `<button type="button" class="skyChip ${verified ? 'confirmed' : ''}" data-act="skyuse" title="${e(skyTitle(s, t))}" aria-label="${e(skyTitle(s, t))}">
-  <strong><b></b>SkyUse</strong><small>${e(tag && state.length < 10 ? tag + ' · ' + state : state)}</small></button>`
+  return `<button type="button" class="skyChip linkedSlot ${verified ? 'confirmed' : ''}" data-act="skyuse" title="${e(skyTitle(s, t))}" aria-label="${e(skyTitle(s, t))}">
+  <strong>${e(skyName(s, t))}</strong><small>${icon('vision', 12)}${e(skyState(s, t))}</small></button>`
 }
 export function skyCard(s, t) {
   if (!s) return ''
-  const id = s.decision ? model(s.decision, t) : 'SkyUse'
-  return `<button class="skyCard" data-act="skyuse" title="${e(skyTitle(s, t))}"><span class="skyGlyph">${icon('vision', 21)}</span>
-    <span><strong>SkyUse · ${t('Visual decisions', 'Bildentscheidungen')}</strong><small>${e(s.decision ? id + ' · ' + protocol(s.decision) : source(s, t))}</small></span>
-    <span class="skyTag ${s.enabled && s.decision?.service === 'ready' ? 'confirmed' : ''}">${e(short(s, t))}</span>${icon('next')}</button>`
+  const info = [t('Vision', 'Bild'), 'SkyUse', s.decision ? protocol(s.decision) : source(s, t)].join(' · ')
+  return `<button class="skyCard" data-act="skyuse" title="${e(skyTitle(s, t))}"><span class="skyGlyph">${icon('vision', 20)}</span>
+    <span><strong>${e(skyName(s, t))}</strong><small>${e(info)}</small></span>
+    <span class="skyTag ${s.enabled && s.decision?.service === 'ready' ? 'confirmed' : ''}">${e(skyState(s, t))}</span>${icon('next')}</button>`
 }
 export function skyView(s, t, button) {
-  const header = `<div class="spread"><h2>SkyUse</h2>${button('sky-refresh', t('Refresh', 'Aktualisieren'), 'refresh', 'small')}</div>`
+  const header = `<div class="spread"><h2>Decision · ${e(skyName(s, t))}</h2>${button('sky-refresh', t('Refresh', 'Aktualisieren'), 'refresh', 'small')}</div>`
   if (!s?.decision)
     return (
       header +
@@ -80,7 +94,7 @@ export function skyView(s, t, button) {
   return (
     header +
     `<section class="skyDetail">
-    <div class="spHero"><div class="spread"><span class="eyebrow">${t('VISUAL DECISION', 'BILDENTSCHEIDUNG')}</span><span class="skyTag ${live && s.enabled ? 'confirmed' : ''}">${e(short(s, t))}</span></div>
+    <div class="spHero"><div class="spread"><span class="eyebrow">${t('SKYUSE  /  VISION', 'SKYUSE  /  BILD')}</span><span class="skyTag ${live && s.enabled ? 'confirmed' : ''}">${e(skyState(s, t))}</span></div>
     <h2>${e(model(role, t))}</h2><div class="spHeroStats">${e(source(s, t))} · ${protocol(role)}</div></div>
     <div class="sysGrid">
       ${field(t('Service', 'Dienst'), service(role, t))}
@@ -99,7 +113,7 @@ export function skyView(s, t, button) {
     ${extra.map(([key, title]) => `<div><span>${title}</span><strong>${e(model(s[key], t))}</strong><small>${service(s[key], t)}</small></div>`).join('')}
     </div>
     <p class="note">${icon('lock')}${e(privacy)}</p>
-    <p>${t('NVIDIA Decision ranks text separately. Stopping Eclipse models leaves SkyUse running.', 'NVIDIA Decision bewertet Text separat. „Modelle stoppen“ lässt SkyUse unberührt.')}</p>
+    <div class="spread"><p>${t('SkyUse manages this connection independently.', 'SkyUse verwaltet diese Verbindung separat.')}</p>${button('catalog', t('All models', 'Alle Modelle'), 'back', 'flat small')}</div>
   </section>`
   )
 }

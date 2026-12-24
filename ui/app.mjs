@@ -16,7 +16,25 @@ import { isSpark, stripWidth, family, Q } from './spark.mjs'
 import { createSpark, sparkError } from './spark-controls.mjs'
 import { createDesktopTools } from './desktop-tools.mjs'
 import { discoveryView } from './connections.mjs'
-import { skyView } from './skyuse.mjs'
+import {
+  catalog,
+  cardFor,
+  describe,
+  displayId,
+  editCard,
+  group,
+  inferRole,
+  menuOptions,
+  pinLayout,
+  pinnedOthers,
+  pinSlots,
+  rail,
+  roleOptions,
+  roles,
+  setCard,
+  toggleDisplay,
+} from './model-cards.mjs'
+import { skyView, skyChip } from './skyuse.mjs'
 import { updateView } from './updates.mjs'
 
 const $ = (sel) => document.querySelector(sel)
@@ -51,11 +69,11 @@ const text = (name) =>
     overview: t('Overview', 'Übersicht'),
     connection: t('Connection', 'Verbindung'),
     runtime: t('Model & memory', 'Modell & Speicher'),
-    models: t('Models & memory', 'Modelle & Speicher'),
+    models: t('N1X settings', 'N1X-Einstellungen'),
     trial: t('Quick test', 'Kurztest'),
     access: t('API access', 'API-Zugang'),
     assistant: t('Setup assistant', 'Setup-Assistent'),
-    skyuse: 'SkyUse',
+    catalog: t('Models', 'Modelle'),
     updates: 'Updates',
     appearance: t('Control bar', 'Modellleiste'),
   })[name]
@@ -270,16 +288,16 @@ function sidebar() {
   const fresh = !lib.profiles.some((x) => x.id === p?.id)
   const nav = [
     ['overview', 'dash'],
+    ['catalog', 'cube'],
     ['services', 'power'],
     ['connection', 'server'],
     ...(isSpark(p)
       ? [
-          ['models', 'cube'],
+          ['models', 'chip'],
           ['trial', 'terminal'],
           ['access', 'key'],
         ]
       : [['runtime', 'cube']]),
-    ...(tools.sky ? [['skyuse', 'vision']] : []),
     ['assistant', 'spark'],
     ['appearance', 'tune'],
   ]
@@ -294,9 +312,9 @@ function sidebar() {
           name,
           text(name),
           ico,
-          view === name ? 'active' : 'flat',
+          view === name || (name === 'catalog' && ['edit-card', 'skyuse'].includes(view)) ? 'active' : 'flat',
           fresh &&
-            ['overview', 'appearance', 'services', 'models', 'trial', 'access', 'skyuse'].includes(name)
+            ['overview', 'appearance', 'services', 'models', 'trial', 'access', 'catalog'].includes(name)
             ? 'disabled'
             : '',
         ),
@@ -392,8 +410,8 @@ function overview() {
     r = report || {},
     ready = r.state === 'ready',
     own = ['running', 'paused', 'restarting'].includes(r.container)
-  const actual = r.models?.[0]
-  const detail = actual || p.model || t('No model detected', 'Kein Modell erkannt')
+  const tracked = describe(lib, p, r, t)
+  const detail = tracked.id || t('No model detected', 'Kein Modell erkannt')
   const status = serviceStatus(p, r, busy, own, ready)
   const discovered = [
     ...new Set([...(r.models || []), ...(r.cached || [])].filter((x) => typeof x === 'string')),
@@ -401,7 +419,7 @@ function overview() {
   return `<div class="spread"><div><div class="caption">${e(names[p.kind])} &nbsp; / &nbsp; ${e(promptTarget(p))}</div><h2>${e(p.name)}</h2></div>
       <div class="actions">${mini('discover', t('Refresh inventory', 'Modelle neu erkennen'), 'refresh', checking ? 'spin' : '')}${own && !busy ? mini('restart', t('Restart', 'Neustart'), 'power') : ''}${control(p)}</div></div>
     <div class="statusHero">
-      <div>${dot()}<h3 title="${e(detail)}">${e(detail)}</h3>
+      <div><div class="modelStatus">${dot()}${button('edit-card', roles(t)[tracked.role] + (tracked.card.model ? ' · ' + tracked.status : ''), 'tune', 'small flat', 'data-value="' + e(p.id) + '"')}</div><h3 title="${e(detail)}">${e(detail)}</h3>
       <div class="detail">${e([r.version ? 'vLLM ' + r.version : names[p.kind], r.arch, p.kind !== 'endpoint' ? 'Port ' + p.port : null].filter(Boolean).join('   ·   '))}</div></div>
     </div>
     <div class="metrics">${metric(t('Running', 'Aktiv'), r.active, 'blue')}${metric(t('Queued', 'Wartend'), r.waiting, 'gold')}${metric('KV cache', asPercent(r.cache * 100), 'blue')}${metric('GPU', asPercent(r.gpu), 'gold')}</div>
@@ -412,7 +430,7 @@ function overview() {
       discovered
         .map(
           (id, n) =>
-            `<button data-act="selectModel" data-value="${n}" class="model" ${p.kind === 'endpoint' ? 'disabled' : ''}>${i('cube')}<strong>${e(id)}</strong><small>${r.models?.includes(id) ? t('Serving', 'Geladen') : 'Cache'}</small>${p.kind !== 'endpoint' ? i('next') : ''}</button>`,
+            `<button data-act="selectModel" data-value="${n}" class="model" ${p.kind === 'endpoint' && !displayId(id) ? 'disabled' : ''}>${i('cube')}<strong>${e(id)}</strong><small>${r.models?.includes(id) ? t('Serving', 'Geladen') : 'Cache'}</small>${i(p.kind === 'endpoint' ? 'tune' : 'next')}</button>`,
         )
         .join('') ||
       `<div class="empty">${checking ? t('Discovering…', 'Suche läuft…') : t('No models reported. Refresh after the server is ready.', 'Keine Modelle gemeldet. Nach dem Start erneut prüfen.')}</div>`
@@ -521,27 +539,66 @@ function servicesPanel() {
         '',
       )}</div><footer>${button('add', t('Add service', 'Dienst hinzufügen'), 'plus', 'primary')}</footer>`
 }
+const observed = new Map()
+const remember = (p, data) => {
+  observed.set(p.id, Date.now())
+  serviceReports.set(p.id, data)
+}
+async function probeSaved(p) {
+  const secret = sessionKeys.get(p.id)
+  const token = p.kind === 'endpoint' && secret && secret.url === p.url ? secret.token : ''
+  try {
+    return isSpark(p)
+      ? await spark.call(p, 'probe')
+      : await invoke('operate', { profile: p, action: 'probe', token })
+  } catch (error) {
+    return { state: 'offline', error: String(error) }
+  }
+}
+let probingPins = false
+async function checkPins() {
+  let expired = false
+  for (const [id, at] of observed) {
+    if (Date.now() - at < 45000 && at <= Date.now()) continue
+    observed.delete(id)
+    if (serviceReports.delete(id)) expired = true
+  }
+  if (expired && ['catalog', 'bar', 'services'].includes(view) && !dragging && !dialog.open && !readingFleet)
+    render()
+  const allowed = () =>
+    view === 'bar' && info.visible !== false && !dragging && !readingFleet && !busy && !spark.pending
+  if (probingPins || !allowed()) return
+  probingPins = true
+  try {
+    for (const p of pinnedOthers(lib)) {
+      if (!allowed()) break
+      if (!pinnedOthers(lib).includes(p)) continue
+      const elapsed = Date.now() - (observed.get(p.id) || 0)
+      if (elapsed >= 0 && elapsed < 30000 && serviceReports.has(p.id)) continue
+      const data = await probeSaved(p)
+      if (!pinnedOthers(lib).includes(p) || !allowed()) continue
+      remember(p, data)
+      refreshView()
+    }
+  } finally {
+    probingPins = false
+  }
+}
+
 async function scanFleet() {
+  const page = view
+  if (readingFleet || !['services', 'catalog'].includes(page)) return
   readingFleet = true
   serviceReports.clear()
   render()
   try {
     const pending = lib.profiles.slice()
     const worker = async () => {
-      while (pending.length && view === 'services') {
-        const p = pending.shift(),
-          secret = sessionKeys.get(p.id)
-        const token = secret?.url === p.url ? secret.token : ''
-        let data
-        try {
-          data = isSpark(p)
-            ? await spark.call(p, 'probe')
-            : await invoke('operate', { profile: p, action: 'probe', token })
-        } catch (error) {
-          data = { state: 'offline', error: String(error) }
-        }
-        if (view !== 'services') return
-        serviceReports.set(p.id, data)
+      while (pending.length && view === page) {
+        const p = pending.shift()
+        const data = await probeSaved(p)
+        if (view !== page || !lib.profiles.includes(p)) return
+        remember(p, data)
         if (lib.active === p.id) report = data
         render()
       }
@@ -549,7 +606,7 @@ async function scanFleet() {
     await Promise.all([worker(), worker()])
   } finally {
     readingFleet = false
-    if (view === 'services') render()
+    if (view === page) render()
   }
 }
 
@@ -573,7 +630,11 @@ function connection() {
         )
   return `${subtitle(text('connection'), guidance)}
     <form class="fields" id="settings">
-    <div class="pair">${field('name', t('Profile name', 'Profilname'), p.name, 'required maxlength="64"')}${select('kind', t('Connection type', 'Verbindungstyp'), p.kind, kinds)}</div>
+    <div class="modelIntro">${field('name', t('Profile name', 'Profilname'), p.name, 'required maxlength="64"')}${select('kind', t('Connection type', 'Verbindungstyp'), p.kind, kinds)}<label><span>${t('Role', 'Aufgabe')}</span><select data-card-role>${roleOptions(
+      t,
+    )
+      .map(([v, label]) => option(v, label, draftRole ?? cardFor(lib, p.id).role))
+      .join('')}</select></label></div>
     ${
       p.kind === 'endpoint'
         ? `<div class="pair">${field('url', t('vLLM origin', 'vLLM-Adresse'), p.url, 'required type="url" autocomplete="off" placeholder="https://inference.example.org"')}
@@ -655,33 +716,81 @@ function assistantView() {
     ${button('setup', cli + t(' setup', ' starten'), 'spark', 'primary', login?.signedIn ? '' : 'disabled')}</div></footer>`
 }
 function appearance() {
-  if (isSpark(active())) return spark.show('appearance')
-  const tick = (id, label, desc) =>
-    `<label class="toggle"><div><strong>${label}</strong><small>${desc}</small></div><input type="checkbox" name="${id}" ${lib[id] ? 'checked' : ''}></label>`
-  return `${subtitle(text('appearance'), t('Drag the Eclipse logo to move the bar. Your preferred screen is remembered.', 'Am Eclipse-Logo ziehen, um die Leiste zu bewegen. Der bevorzugte Bildschirm bleibt gespeichert.'))}
-    <form id="appearance" class="fields">
-    ${select('monitor', t('Screen', 'Bildschirm'), lib.monitor, [['', t('Primary display', 'Hauptbildschirm')], ...info.list.map((m, n) => [m.key, `${n + 1}  ·  ${m.width} × ${m.height}   ·   ${m.scale}%   ·   ${m.key}`])])}
-    ${tick('pinned', t('Always on top', 'Immer im Vordergrund'), t('Keep the compact bar above other windows.', 'Die Leiste über anderen Fenstern anzeigen.'))}
-    ${tick('showLoad', t('Requests', 'Anfragen'), t('Show active and queued requests.', 'Aktive und wartende Anfragen anzeigen.'))}
-    ${tick('showGpu', t('GPU usage', 'GPU-Last'), t('Only available on managed hosts with nvidia-smi.', 'Nur auf verwalteten Hosts mit nvidia-smi verfügbar.'))}
-    </form><footer>${button('center', t('Center', 'Zentrieren'), 'desktop', 'flat')}${button('bar', t('Show control bar', 'Leiste anzeigen'), 'bar', 'primary')}</footer>`
+  return spark.show('appearance')
 }
+function cardsContext() {
+  return { lib, t, report, info, serviceReports, sky: tools.sky, readingFleet, button, field, select }
+}
+let editingCard = ''
+let selectedId
+async function storeCard(form) {
+  const values = new FormData(form)
+  const custom = values.get('model') === ':manual'
+  const model = custom ? values.get('customId').trim() : values.get('model')
+  if ((custom || model) && !displayId(model))
+    return say(
+      t('Enter a model name or an organization/model ID.', 'Modellname oder Organisation/Modell eingeben.'),
+      true,
+    )
+  await save(
+    setCard(lib, {
+      profile: form.dataset.id,
+      model,
+      role: values.get('role'),
+      alias: values.get('alias').trim(),
+      pinned: values.has('pinned'),
+    }),
+  )
+  return go('catalog')
+}
+async function displayAction(payload) {
+  if (view !== 'bar') return
+  const next = toggleDisplay(lib, payload)
+  if (next === lib) return
+  await save(next)
+  await place(false, payload !== 'pinned')
+  render()
+  checkPins()
+}
+async function openMenu(ev) {
+  if (view !== 'bar' || dialog.open || dragging) return
+  ev.preventDefault()
+  try {
+    await invoke('bar_menu', { options: menuOptions(cardsContext()) })
+  } catch {
+    await go('appearance')
+  }
+}
+root.addEventListener('contextmenu', (ev) => openMenu(ev).catch(fail))
+window.addEventListener('keydown', (ev) => {
+  if (ev.key === 'ContextMenu' || (ev.key === 'F10' && ev.shiftKey)) openMenu(ev).catch(fail)
+})
 function compact() {
   if (isSpark(active())) return spark.show('strip')
   const p = active(),
     r = report || {},
     action = canControl(p, r)
-  const model = r.models?.[0] || p.model || p.name
-  return `<div class="strip">
-    <div class="grip" data-drag title="${t('Drag to move', 'Zum Verschieben ziehen')}">${mark}<div><strong>Eclipse</strong>${dot()}</div></div>
-    <button class="focusModel" data-act="overview"><strong>${e(model)}</strong><small>${e(names[p.kind])} · ${e(p.name)}</small></button>
+  const model = describe(lib, p, report, t)
+  const chips = [
+    {
+      role: group(model.role),
+      html: `<button class="focusModel" data-act="overview" title="${e(model.detail)}"><strong>${e(model.name)}</strong><small>${e(names[p.kind])} · ${e(p.name)}</small></button>`,
+    },
+    ...pinSlots(cardsContext()),
+  ]
+  if (tools.sky && !lib.sparkBar.hidden.includes('skyuse'))
+    chips.push({ role: 'decision', html: skyChip(tools.sky, t) })
+  return `<div class="strip ${lib.sparkBar.compact ? 'dense' : 'wide'}">
+    <div class="grip" data-drag title="${t('Drag to move', 'Zum Verschieben ziehen')}">${mark}<div><strong>Eclipse</strong><span class="pill ${model.confirmed ? 'good' : ''}"><b></b>${e(model.status)}</span></div></div>
+    ${rail(chips, t)}
     ${lib.profiles.length > 1 ? mini('cycle', t('Next profile', 'Nächstes Profil'), 'next') : ''}
     ${lib.showLoad ? metric(t('Run / wait', 'Aktiv / wartet'), (r.active ?? '—') + ' / ' + (r.waiting ?? '—'), 'blue') : ''}
     ${lib.showGpu ? metric('GPU', asPercent(r.gpu), 'gold') : ''}
     ${mini(busy ? 'overview' : action || 'discover', action === 'stop' ? t('Stop', 'Stopp') : action === 'start' ? t('Start', 'Start') : t('Refresh', 'Prüfen'), busy ? 'refresh' : action === 'stop' ? 'stop' : action === 'start' ? 'play' : 'refresh', action === 'stop' ? 'danger' : action ? 'primary' : '')}
-    ${mini('appearance', text('appearance'), 'tune')}${mini('minimize', t('Minimize', 'Minimieren'), 'minus')}</div>`
+    ${mini('catalog', text('catalog'), 'cube')}${mini('appearance', text('appearance'), 'tune')}${mini('minimize', t('Minimize', 'Minimieren'), 'minus')}</div>`
 }
-let draftKey,
+let draftRole,
+  draftKey,
   keyOrigin = '',
   agentBrief = ''
 const place = (hidden = false, passive = false) =>
@@ -690,8 +799,14 @@ const place = (hidden = false, passive = false) =>
     monitor: lib.monitor,
     position: lib.position,
     pinned: lib.pinned,
-    width: isSpark(active()) ? stripWidth(lib, tools.sky) : barWidth(lib),
-    compact: isSpark(active()) && lib.sparkBar.compact,
+    width: Math.min(
+      1240,
+      (isSpark(active())
+        ? stripWidth(lib, tools.sky)
+        : barWidth(lib) + 66 + (tools.sky && !lib.sparkBar.hidden.includes('skyuse') ? 154 : 0)) +
+        pinLayout(lib).width,
+    ),
+    compact: lib.sparkBar.compact,
     hidden,
     passive,
   })
@@ -739,6 +854,7 @@ const spark = createSpark({
   render,
   place,
   fail,
+  displayAction,
   snapshot: () => ({
     p: current(),
     active: active(),
@@ -749,6 +865,7 @@ const spark = createSpark({
     env,
     detected,
     report,
+    serviceReports,
     sky: tools.sky,
     mark,
     field,
@@ -782,7 +899,7 @@ async function displayInfo() {
 function render() {
   document.documentElement.lang = lib.language
   document.body.classList.toggle('compact', view === 'bar')
-  const fade = view === 'bar' && isSpark(active()) ? lib.sparkBar.transparency : 0
+  const fade = view === 'bar' ? lib.sparkBar.transparency : 0
   document.documentElement.classList.toggle('glassBar', fade > 0)
   root.style.opacity = fade > 0 ? String((100 - Math.min(75, fade)) / 100) : ''
   if (view === 'bar') {
@@ -792,6 +909,13 @@ function render() {
   const page = {
     welcome,
     assisted: () => discoveryView({ t, lib, flow: tools.flow, assistant, login, button, notice }),
+    catalog: () => catalog(cardsContext()),
+    'edit-card': () =>
+      editCard(
+        cardsContext(),
+        lib.profiles.find((p) => p.id === editingCard),
+        selectedId,
+      ),
     skyuse: () => skyView(tools.sky, t, button),
     updates: () => updateView({ t, env, updates: tools.updates, button, notice }),
     overview: isSpark(active()) ? () => spark.show('dashboard') : overview,
@@ -827,8 +951,8 @@ function render() {
 }
 function refreshView() {
   if (dialog.open || dragging) return
-  if (isSpark(active()) || view === 'skyuse') {
-    if (['overview', 'bar', 'models', 'access', 'trial', 'skyuse'].includes(view)) {
+  if (isSpark(active()) || ['catalog', 'skyuse', 'appearance'].includes(view)) {
+    if (['overview', 'bar', 'models', 'access', 'trial', 'skyuse', 'catalog'].includes(view)) {
       if (view === 'trial' && (document.activeElement?.tagName === 'TEXTAREA' || spark.pending === 'trial'))
         return
       if (view !== 'bar' && ['INPUT', 'SELECT'].includes(document.activeElement?.tagName)) return
@@ -870,6 +994,7 @@ function collect() {
   return true
 }
 function resetDraft() {
+  draftRole = undefined
   foundServices = []
   apiOnlyChosen = false
   draft = null
@@ -913,6 +1038,7 @@ async function go(next) {
     await place()
   }
   render()
+  if (view === 'bar') checkPins()
 }
 async function inspect(full = false) {
   const p = active()
@@ -921,7 +1047,7 @@ async function inspect(full = false) {
   checking = true
   if (full && !isSpark(p)) refreshView()
   const key = sessionKeys.get(p.id)
-  const token = p.kind === 'endpoint' && key?.url === p.url ? key.token : ''
+  const token = p.kind === 'endpoint' && key && key.url === p.url ? key.token : ''
   try {
     if (isSpark(p)) {
       const [data] = await Promise.all([spark.call(p, full ? 'info' : 'probe'), spark.detect()])
@@ -965,6 +1091,7 @@ async function activate(id) {
     return say(t('Wait for the current operation.', 'Aktuellen Vorgang abwarten.'))
   }
   if (!lib.profiles.some((p) => p.id === id)) return
+  if (active() && report) remember(active(), report)
   spark.reset()
   await save({ ...lib, active: id })
   report = null
@@ -972,7 +1099,10 @@ async function activate(id) {
   request++
   resetDraft()
   if (view !== 'bar') view = 'overview'
-  else await place()
+  else {
+    await place()
+    checkPins()
+  }
   spark.refreshTray()
   render()
   await inspect(true)
@@ -1010,6 +1140,17 @@ async function storeProfile() {
     sessionKeys.delete(draft.id)
   }
   let next = upsert(lib, draft)
+  if (!isSpark(draft)) {
+    const card = cardFor(lib, draft.id)
+    const moved = old && ['kind', 'target', 'url', 'port', 'model'].some((k) => old[k] !== draft[k])
+    next = setCard(next, {
+      ...card,
+      role: draftRole ?? card.role,
+      model: moved ? '' : card.model,
+      pinned: moved ? false : card.pinned,
+    })
+    serviceReports.delete(draft.id)
+  }
   if (!old && draft.sparkMode === 'supervisor' && importOnce) next = await spark.adopt(next)
   await save(next)
   spark.reset()
@@ -1116,6 +1257,29 @@ async function handle(action, button) {
         return render()
       }
       return go('welcome')
+    case 'catalog-check':
+      return scanFleet()
+    case 'catalog':
+      return go('catalog')
+    case 'edit-card':
+      editingCard = button.dataset.value
+      selectedId = undefined
+      if (lib.profiles.some((p) => p.id === editingCard && !isSpark(p))) return go('edit-card')
+      return
+    case 'use-profile':
+      return activate(button.dataset.value)
+    case 'catalog-spark': {
+      const p = lib.profiles.find(isSpark)
+      if (!p || busy || spark.pending) return
+      if (p.id !== lib.active) await activate(p.id)
+      if (active()?.id === p.id) return spark.handle('model', button)
+      return
+    }
+    case 'toggle-card': {
+      const next = toggleDisplay(lib, 'visible:' + button.dataset.value)
+      if (next !== lib) await save(next)
+      return refreshView()
+    }
     case 'sky-refresh':
       return tools.checkSky()
     case 'language':
@@ -1125,7 +1289,7 @@ async function handle(action, button) {
       spark.refreshTray()
       return render()
     case 'minimize':
-      if (isSpark(active()) && spark.tray) return win.hide().catch(() => win.minimize())
+      if (spark.tray) return win.hide().catch(() => win.minimize())
       return win.minimize()
     case 'quit':
       return invoke('quit')
@@ -1200,7 +1364,13 @@ async function handle(action, button) {
       ) {
         const profiles = lib.profiles.filter((p) => p.id !== lib.active)
         const id = lib.active
-        await save({ ...lib, profiles, active: profiles[0]?.id || '' })
+        await save({
+          ...lib,
+          profiles,
+          active: profiles[0]?.id || '',
+          cards: (lib.cards || []).filter((c) => c.profile !== id),
+        })
+        serviceReports.delete(id)
         sessionKeys.delete(id)
         spark.reset()
         spark.refreshTray()
@@ -1254,6 +1424,12 @@ async function handle(action, button) {
     case 'selectModel': {
       const models = [...new Set([...(report?.models || []), ...(report?.cached || [])])]
       const id = models[Number(button.dataset.value)]
+      if (active()?.kind === 'endpoint') {
+        if (!displayId(id)) throw 'model'
+        editingCard = active().id
+        selectedId = id
+        return go('edit-card')
+      }
       if (!id || !/^[-A-Za-z0-9._]+\/[-A-Za-z0-9._]+$/.test(id)) throw 'model'
       draft = { ...active(), model: id }
       return go('runtime')
@@ -1324,6 +1500,7 @@ root.addEventListener('click', (ev) => {
 })
 root.addEventListener('submit', (ev) => {
   ev.preventDefault()
+  if (ev.target.id === 'cardForm') return storeCard(ev.target).catch(fail)
   storeProfile().catch(fail)
 })
 root.addEventListener('input', (ev) => {
@@ -1347,6 +1524,18 @@ root.addEventListener('input', (ev) => {
 })
 root.addEventListener('change', (ev) => {
   const f = ev.target
+  if (f.form?.id === 'cardForm' && (f.name === 'model' || f.name === 'customId')) {
+    const form = f.form
+    const manual = form.elements.model.value === ':manual'
+    const input = form.elements.customId
+    input.parentElement.hidden = !manual
+    input.disabled = !manual
+    const id = manual ? input.value.trim() : form.elements.model.value || form.dataset.defaultId
+    form.elements.role.options[0].textContent = roles(t).auto + ' · ' + roles(t)[inferRole(id)]
+    form.elements.alias.placeholder = id.split('/').pop() || form.dataset.profile
+    return
+  }
+  if (f.dataset.cardRole !== undefined) draftRole = f.value
   if (f.id === 'active') activate(f.value).catch(fail)
   if (f.name === 'kind' && draft) {
     const oldName = $('[name=name]').value
@@ -1445,9 +1634,11 @@ async function init() {
   else if (env.barRequested && active()) view = 'bar'
   render()
   await spark.refreshTray()
-  const quiet = env.trayRequested || (env.startup && isSpark(active()) && lib.sparkBar.minimized)
+  const quiet = env.trayRequested || (env.startup && lib.sparkBar.minimized)
   await place(Boolean(active() && !requested && quiet && spark.tray))
   if (active()) inspect(true)
+  checkPins()
+  setInterval(checkPins, 5000)
   if (view === 'assisted') doAgent('checkCli').catch(fail)
   tools.checkSky().catch(() => {})
   tools.watch()

@@ -21,6 +21,10 @@ Security fixes target the latest published release and the main branch. This is 
 - An AI connection proposal is untrusted data. Only a bounded list of typed, validated fields can become new profiles. Confirm the origin, service and SSH alias in the preview. Neither a name nor a service listing authenticates the target. An accepted first profile triggers a normal status check, which can run the standard helper over SSH. Existing credentials and profile IDs are never imported from the proposal.
 - On Windows, the optional SkyUse display reads the installed configuration and polls only loopback model lists. It never authenticates, follows redirects, calls remote image endpoints or controls SkyUse. An exact model ID confirms what the API advertises. It cannot establish GPU residency, ownership or an active request. Unknown model names and endpoint addresses are withheld from the display.
 
+## Model cards
+
+The **Models** view stores role, alias, selected model ID and pin state locally. Pinning a saved connection opts it into periodic status checks while the bar is visible, including the normal SSH helper or API authentication for that connection. **Check all** probes every saved profile. A pin cannot start or stop a model. A selected model ID applies to status only. Service actions affect the whole linked service.
+
 ## Optional Windows RTX Spark profile
 
 - **Existing supervisor.** This is an opt-in adapter for the current Windows user's local installation. It verifies installation markers, account, session and listener processes before using the original credentials. It trusts the existing supervisor, WSL relay and their environment. The relay check does not authenticate the Linux process behind it. Keep local services and WSL accounts under your control.

@@ -77,6 +77,35 @@ pub struct Profile {
     pub kv: String,
 }
 
+/// Presentation only. Never pass these preferences to a host, AI assistant
+/// or launcher. A selected model ID restricts the readiness indicator.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Card {
+    profile: String,
+    role: String,
+    alias: String,
+    model: String,
+    pinned: bool,
+}
+
+impl Card {
+    fn valid(&self, profiles: &[Profile]) -> bool {
+        profiles
+            .iter()
+            .any(|p| p.id == self.profile && p.kind != Kind::Spark)
+            && matches!(
+                self.role.as_str(),
+                "auto" | "chat" | "decision" | "vision" | "embedding" | "other"
+            )
+            && self.alias.chars().count() <= 36
+            && !self.alias.chars().any(|c| {
+                c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+            })
+            && (self.model.is_empty() || atom(&self.model, 128) || model_id(&self.model))
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Library {
@@ -91,6 +120,8 @@ pub struct Library {
     pub bar: bool,
     #[serde(default)]
     pub spark_bar: SparkBar,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cards: Vec<Card>,
 }
 
 pub fn atom(s: &str, max: usize) -> bool {
@@ -248,6 +279,14 @@ impl Library {
         {
             return Err("Invalid profile collection.".into());
         }
+        if self.cards.len() > self.profiles.len()
+            || self.cards.iter().enumerate().any(|(i, card)| {
+                !card.valid(&self.profiles)
+                    || self.cards[..i].iter().any(|c| c.profile == card.profile)
+            })
+        {
+            return Err("Invalid model display settings.".into());
+        }
         for (i, p) in self.profiles.iter().enumerate() {
             p.validate()?;
             if p.controller.is_some() && p.service.is_empty() {
@@ -306,10 +345,35 @@ mod tests {
             position: 0.5,
             bar: false,
             spark_bar: SparkBar::default(),
+            cards: vec![],
         };
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("profiles.json");
         lib.save(&path).unwrap();
+        let mut stored = serde_json::to_value(&lib).unwrap();
+        assert!(stored.get("cards").is_none());
+        stored["cards"] = serde_json::json!([{"profile":p.id,"role":"vision","model":"lab/eye","alias":"Eye","pinned":true}]);
+        let configured: Library = serde_json::from_value(stored.clone()).unwrap();
+        configured.validate().unwrap();
+        assert!(serde_json::to_value(configured).unwrap() == stored);
+        for (key, value) in [
+            ("role", "admin"),
+            ("profile", "deleted"),
+            ("model", "https://example.org"),
+            ("alias", "a\nb"),
+        ] {
+            let mut bad = stored.clone();
+            bad["cards"][0][key] = value.into();
+            assert!(serde_json::from_value::<Library>(bad)
+                .unwrap()
+                .validate()
+                .is_err());
+        }
+        stored["cards"] = serde_json::json!([stored["cards"][0], stored["cards"][0]]);
+        assert!(serde_json::from_value::<Library>(stored)
+            .unwrap()
+            .validate()
+            .is_err());
         assert_eq!(
             Library::load(&path).unwrap().unwrap().profiles[0].service,
             "vllm.service"

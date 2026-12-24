@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- Group chat, text and vision decisions, embeddings and custom vLLM services in one model library. Follow the first served ID or track a fixed ID. Set a short label and pin connections across profiles.
+- Restore the bar's native right-click menu with adjustable transparency, visible items, compact mode, screen controls and always on top. Shift+F10 opens the same options.
+- Display the model used by SkyUse inside Decision. The N1X settings identify NVIDIA Decision explicitly and distinguish a disabled partner, a regular exit and a reported wait for GPU memory.
+- Keep display metadata local. Existing settings load without migration. Pinned secondary connections receive status probes while the bar is visible.
+
 ## 0.3.0
 
 - Discover vLLM APIs, WSL, managed hosts and existing services with Codex or Claude Code. Review and add several connections in one step. Existing profiles keep their settings and IDs.

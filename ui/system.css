@@ -211,52 +211,6 @@ nav button {
   gap: 12px;
   color: var(--green);
 }
-.skyChip {
-  display: flex;
-  flex: 0 0 111px;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  text-align: left;
-  padding: 4px 9px;
-  gap: 1px;
-  color: #d5c7ff;
-  background: #24243e;
-  border: 1px solid #45416b;
-  border-radius: 9px;
-  min-height: 40px;
-}
-.dense .skyChip {
-  flex-basis: 97px;
-  padding: 3px 7px;
-  min-height: 36px;
-}
-.skyChip strong {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  font-size: 12px;
-  line-height: 1.35;
-}
-.skyChip b {
-  display: block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #aaa1cd;
-}
-.skyChip small {
-  color: #bccbe6;
-  font-size: 10px;
-  font-weight: 500;
-  line-height: 1.5;
-}
-.skyChip.confirmed b {
-  background: var(--green);
-}
-.skyChip.confirmed {
-  border-color: #676296;
-}
 .skyCard {
   justify-content: flex-start;
   padding: 9px 16px;
