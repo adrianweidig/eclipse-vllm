@@ -31,6 +31,10 @@ The runtime downloads public files from Hugging Face without using a saved Hub t
 
 **Qwen processor code.** The [checkpoint's tokenizer](https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4/blob/b5e5f103d0413640b83981af5b9cb932fd0e6d53/README-tokenizer.md) and vision processor require custom Python. The Qwen preparation prompt discloses this. Eclipse downloads only three executable files from the pinned revision, `tokenization_qwen4.py`, `encoding_qwen4.py` and `processing_qwen4.py`. Their [sizes and SHA-256 digests](../src-tauri/spark/assets.py) are part of the application. Eclipse verifies them on download and again before launch. The Qwen recipe enables `--trust-remote-code` for that local read-only directory with Hugging Face offline mode enabled. These flags limit Hub downloads. They do not block container networking. Only proceed if you trust this code, the image and your Docker host. The Mistral, Decision and generic managed launches leave remote code disabled.
 
+## Decision selection
+
+Both N1X decision models share **Decisions**. NVIDIA can work alongside chat. The Clef System One recipe adds image input on port `8101` and requires an existing image and model cache. Clients follow a single active entry. See [local decision models](decision-models.md) for the selection, stop, authorization and memory rules.
+
 ## Operate the profile
 
 ![Qwen at one million tokens with SSD embedding offload](../assets/spark-qwen.png)
@@ -47,7 +51,7 @@ The runtime derives its allocation from the CUDA memory budget. Dedicated and sh
 
 ![Local Decision test for two alternatives](../assets/spark-decision.png)
 
-Use **Copy API key** to supply the bearer credential to a trusted local client. Each standalone profile has one randomly generated key for both roles. Requests need an `Authorization: Bearer …` header. Keep the ports private. A bearer token alone is insufficient protection for a public vLLM service.
+Use **Copy API key** to supply the bearer credential to a trusted local client. The standalone chat and NVIDIA pair uses one randomly generated key. Clef has a separate loopback-only service without a bearer token. The paired endpoints require an `Authorization: Bearer …` header. Keep the ports private. A bearer token alone is insufficient protection for a public vLLM service.
 
 | Role | Address | Identifier |
 | --- | --- | --- |

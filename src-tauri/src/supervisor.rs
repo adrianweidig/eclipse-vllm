@@ -12,17 +12,28 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 const CONTROL: &str = "http://127.0.0.1:8137";
+
+/// Recheck the engine listener before offering the fixed ASUS auth reference.
+/// A matching model name on another loopback process is insufficient.
+pub(super) fn verify_decision_listener() -> Result<()> {
+    let dir = home().ok_or("missing")?;
+    platform::verify(&dir, 8002)?;
+    if !plain(&dir.join(ENGINE_KEY), false) {
+        return Err("spark_key".into());
+    }
+    Ok(())
+}
 const CHAT: &str = "http://127.0.0.1:8000/v1/chat/completions";
 pub(super) const DECIDE: &str = "http://127.0.0.1:8002/v1/decide";
 pub(super) const DECISION: &str = "nemotron-decision";
 const MISTRAL: &str = "mistral-5-nano";
-pub(super) const CHECKPOINT: &str = "nvidia/NVIDIA-Nemotron-3.5-Decision-8B-NVFP4";
+const CHECKPOINT: &str = "nvidia/NVIDIA-Nemotron-3.5-Decision-8B-NVFP4";
 const JSON_LIMIT: usize = 512 * 1024;
 const STREAM_LIMIT: u64 = 4 * 1024 * 1024;
 const OPERATOR_KEY: &str = "secrets/operator.key";
 const ENGINE_KEY: &str = "secrets/engine.key";
 
-fn plain(path: &Path, directory: bool) -> bool {
+pub(crate) fn plain(path: &Path, directory: bool) -> bool {
     let Ok(meta) = path.symlink_metadata() else {
         return false;
     };

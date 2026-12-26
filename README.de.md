@@ -8,13 +8,15 @@ Eclipse steuert **vLLM** über eine schmale Desktop-Leiste. Du kannst einen Serv
 
 ## Eigene vLLM-Modelle
 
-Unter **Modelle → Modell anbinden** kannst du eine API, einen verwalteten Host oder einen bestehenden Dienst hinzufügen. Wähle **Chat**, **Decision · Text**, **Decision · Bild**, **Einbettungen** oder **Weitere**. Die automatische Zuordnung orientiert sich an der Modell-ID. Du kannst sie jederzeit ändern.
+Unter **Modelle → Modell anbinden** kannst du eine API, einen verwalteten Host oder einen bestehenden Dienst hinzufügen. Wähle **Chat**, **Entscheidungsmodell**, **Einbettungen** oder **Weitere**. Die automatische Zuordnung orientiert sich an der Modell-ID. Du kannst sie jederzeit ändern.
 
 ![Ein SSH-Server und eine eigene API in derselben Modellübersicht mit Beispieldaten](assets/catalog-de.png)
 
 Pro Verbindung gibt es eine Modellkarte. Folge der ersten gemeldeten ID oder wähle eine feste Modell-ID. Bei einer festen ID zeigt Eclipse erst **Bereit**, wenn vLLM genau dieses Modell meldet. Angeheftete Karten bleiben beim Profilwechsel sichtbar. Ein Klick wechselt zur Verbindung. Den Dienst startest und stoppst du separat.
 
 **Rechtsklick auf die Leiste** öffnet Transparenz, sichtbare Elemente, Kompaktmodus, Vordergrund, Bildschirmwahl und Zentrieren. Unter **Leiste anpassen** kannst du die Transparenz von 0 bis 75 % fein einstellen. Wenn die Leiste den Fokus hat, öffnet **Umschalt+F10** dasselbe Menü.
+
+Mit **X** läuft Eclipse im Infobereich weiter und erneuert die Freigabe für lokale Clients. Ein Klick auf das Eclipse-Symbol holt das Fenster zurück. Fehlt das Symbol, bleibt das Fenster minimiert erreichbar. **Eclipse beenden** im Menü schließt die App und zieht die Freigabe zurück. Die Modelldienste laufen weiter.
 
 <details><summary>Modellübersicht und eigene Anzeige ansehen</summary>
 
@@ -32,7 +34,7 @@ Das optionale Profil **RTX Spark N1X** ist auf einem [ASUS ProArt P16 H7607](htt
 
 - **Qwen 4 NVFP4 und Mistral 5 Nano MXFP4** haben je einen Eintrag. Stelle den Kontext von 8K bis 1M ein, wähle den Denkaufwand und die Parallelität und schalte SSD-Offload für die Embeddings ein oder aus. Die VRAM-Schätzung reagiert auf deine Auswahl.
 - **NVIDIA Decision NVFP4** läuft allein oder parallel zum Chat. Der Kurztest unterstützt Auswahl, Ja/Nein und Bewertung auf einer Skala.
-- **Gaming** pausiert den Betrieb. Über **Fortsetzen** kehrst du zur letzten Auswahl zurück. Ein manueller Stopp bleibt wirksam.
+- **Gaming** pausiert die verwalteten N1X-Modelle. Gib die gewünschte Verbindung für Clients nach der Pause erneut frei. Ein manueller Stopp bleibt wirksam.
 - Unter **Modellleiste** kannst du Modelle und Speicheranzeigen einzeln ausblenden, die Transparenz ändern und einen Bildschirm wählen. Zum Verschieben ziehst du am Eclipse-Logo.
 
 ![Mistral mit 256K Kontext, Vision, SSD-Offload und parallelem Decision](assets/spark-model-de.png)
@@ -43,21 +45,19 @@ Eclipse speichert die Profilauswahl unter `%APPDATA%\io.github.adrianweidig.ecli
 
 Die [N1X-Varianten](https://www.nvidia.com/en-us/products/rtx-spark/specifications/) unterscheiden sich in der Speicherausstattung. Die Modellprofile sind auf 128 GB ausgelegt. Der geteilte GPU-Speicher ist Teil des Arbeitsspeichers. Parallele Anfragen teilen sich den KV-Cache. Ein Fenster mit 1M Tokens steht daher nicht automatisch jeder parallelen Anfrage vollständig zur Verfügung. [Anforderungen, Downloads und Testumfang](docs/spark-runtime.md)
 
-## Optionale SkyUse-Integration unter Windows
+## Ein Entscheidungsmodell für lokale Clients
 
-Bei installiertem SkyUse steht das Bildmodell unter **Decision** neben den Textbewertern. Klicke auf **Clef Flash**, **D3 Flash** oder den allgemeinen Eintrag für das Bildmodell, um den zugehörigen Dienst zu prüfen. **Bereit** erfordert die erwartete Modell-ID in der lokalen Modellliste. **Auf Abruf** kennzeichnet ein verwaltetes Profil, das zwischen Sitzungen entladen sein kann. Private Modellnamen bleiben verborgen. Die Integration fragt keine externen SkyUse-Endpunkte ab.
+Unter **Entscheidungen** wählst du den Dienst aus, den lokale Clients verwenden können.
 
-**Bild + Text** erscheint bei einem gemeinsam eingerichteten lokalen System-One-Dienst. Bilder und Bewegungsdaten in Textform gehören dann zu einer Modellkarte. Die Anzeige sagt nichts über eine allgemeine Chatfunktion aus. Für eigene lokale APIs wählst du in Eclipse die feste Modell-ID aus. Die Zuordnung setzt dieselbe lokale Adresse, denselben Port und dieselbe Modell-ID voraus. [Details zur Erkennung](docs/setup.md#optional-skyuse-model-matching)
+**NVIDIA Nemotron Decision** verarbeitet Textauswahl und Bewegungsdaten. **Clef Flash** verarbeitet zusätzlich Bilder. Ein Klick auf eine Modellkarte zeigt die Eingaben, das Protokoll und die kompatiblen Clients. Mit **Nutzen** wählst du einen laufenden Dienst aus. **Starten** lädt einen verwalteten Dienst nach erfolgreicher Vorprüfung. Genau ein Modell kann **Aktiv · Bereit** sein.
 
-Wenn das lokale SkyUse-Bewegungsprofil auf **NVIDIA Decision** verweist, zeigt dessen Karte zusätzlich **SkyUse (Bewegung)**. Der Hinweis beschreibt die Einrichtung. Die Betriebsbereitschaft prüft Eclipse über den ASUS-Supervisor. **N1X-Modelle stoppen** beendet auch den gemeinsam genutzten Decision-Dienst. Der separate Bilddienst bleibt davon unberührt.
+![Gemeinsame Auswahl der Entscheidungsmodelle mit Beispieldaten](assets/decisions-de.png)
 
-<details><summary>Status des Bildmodells ansehen</summary>
+**SkyUse und andere lokale Clients** können die freigegebene Verbindung übernehmen. Manuelle Einstellungen im Client haben Vorrang. Mit **Clients trennen** hebst du die Freigabe auf und lässt den Dienst laufen. **Stopp** beendet einen verwalteten Dienst. Für den optionalen Clef-Start über das N1X-Profil müssen das passende vLLM-Image und die Gewichte bereits im lokalen Cache liegen.
 
-![Getrennte Dienste für Text und Bilder mit Beispieldaten](assets/catalog-local-de.png)
+**Eigenes Modell einrichten** geht über **Modelle → Modell anbinden**. Wähle eine lokale vLLM-Verbindung, die feste Modell-ID, die Aufgabe **Entscheidungsmodell** und das unterstützte Protokoll. Aktiviere die passenden Eingaben und speichere die Anzeige. Danach ist das Modell in derselben Auswahl verfügbar.
 
-![SkyUse mit einem bestätigten Modell und einem weiteren konfigurierten Profil. Alle Werte sind Beispiele.](assets/skyuse-de.png)
-
-</details>
+[Beispiel für ein eigenes Modell](assets/decision-settings-de.png) · [Technische Anleitung für Clients](docs/decision-models.md)
 
 ## Welche Verbindung passt?
 
@@ -103,9 +103,13 @@ Wer noch 0.1 oder 0.2 nutzt, installiert [die aktuelle Version](https://github.c
 
 Unter **Updates** kannst du jederzeit selbst nachsehen oder auf **Benachrichtigen** und **Manuell** umstellen. Die gespeicherten Profile, die Leistenposition, Modelle und laufenden Dienste bleiben erhalten. Nur für die Sitzung eingegebene API-Schlüssel verfallen beim Beenden der App.
 
+**Optional unter Windows.** Bei einer verwalteten SkyUse-Installation kannst du unter **Updates → SkyUse** nach einer neuen Version suchen, sie installieren oder die SkyUse-Automatik umstellen. Sie gilt unabhängig davon, wie du Eclipse aktualisierst. Wenn die Automatik aktiv ist, prüft das laufende Eclipse etwa alle 15 Minuten, auch im Infobereich. SkyUse verifiziert die Pakete und installiert sie zwischen Sitzungen. Eclipse bleibt dabei geöffnet.
+
 <details><summary>Update-Einstellungen ansehen</summary>
 
 ![Die drei Update-Einstellungen](assets/updates-de.png)
+
+![Eigener Updatebereich für ein installiertes SkyUse mit Beispieldaten](assets/skyuse-updates-de.png)
 
 </details>
 

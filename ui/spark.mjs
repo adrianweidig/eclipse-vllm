@@ -7,7 +7,7 @@ export const Q = 'qwen4',
 export const families = [Q, M, D]
 export const names = { [Q]: 'Qwen 4', [M]: 'Mistral 5 Nano', [D]: 'NVIDIA Decision' }
 export const meters = ['vram', 'shared', 'ram']
-export const optional = [...families, ...meters, 'skyuse']
+export const optional = [Q, M, 'decisions', ...meters]
 export const windows = [8192, 32768, 65536, 131072, 262144, 1048576]
 export const gib = 2 ** 30
 export const family = (variant) => ([LONG, SHORT, Q].includes(variant) ? Q : variant)
@@ -91,17 +91,15 @@ export function importBar(lib, prefs, screens) {
     sparkBar: { compact, minimized, transparency, hidden: optional.filter((k) => hidden?.includes(k)) },
   }
 }
-export function stripWidth(lib, sky = null) {
+export function stripWidth(lib) {
   const { compact, hidden } = lib.sparkBar
-  const widths = compact
-    ? [127, 144, 122, 68, 68, 68, sky ? 105 : 0]
-    : [140, 173, 158, 83, 83, 83, sky ? 125 : 0]
+  const widths = compact ? [127, 144, 158, 68, 68, 68] : [140, 173, 180, 83, 83, 83]
   const sum = optional.reduce((n, k, ix) => n + (hidden.includes(k) ? 0 : widths[ix]), 0)
   const chat = [Q, M].some((k) => !hidden.includes(k))
-  const decision = !hidden.includes(D) || (sky && !hidden.includes('skyuse'))
+  const decision = !hidden.includes('decisions')
   return Math.max(
     350,
-    (compact ? 264 : 305) + sum + (chat ? 32 : 0) + (decision ? 54 : 0) + (lib.profiles.length > 1 ? 39 : 0),
+    (compact ? 264 : 305) + sum + (chat ? 32 : 0) + (decision ? 34 : 0) + (lib.profiles.length > 1 ? 39 : 0),
   )
 }
 export function label(r, t) {

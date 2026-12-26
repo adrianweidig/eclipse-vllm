@@ -18,13 +18,15 @@ Eclipse is a free, open-source desktop client for **vLLM**. Keep the compact bar
 
 ## Bring your own vLLM models
 
-Open **Models → Connect model** to add an API, a managed host or an existing service. Choose **Chat**, **Decision · Text**, **Decision · Vision**, **Embeddings** or **Other**. Automatic grouping uses the model ID as a hint. You can override it at any time.
+Open **Models → Connect model** to add an API, a managed host or an existing service. Choose **Chat**, **Decision model**, **Embeddings** or **Other**. Automatic grouping uses the model ID as a hint. You can override it at any time.
 
 ![An SSH server and an independent API in one library, with example data](assets/catalog.png)
 
 Each connection has a display card. Track a particular served ID or follow the first ID the server reports. A pinned card stays on the bar across profile changes. An exact match is required for a fixed ID to show **Ready**. Open a card to select its connection. Starting or stopping a service is a separate action.
 
 Right-click anywhere on the bar for transparency, visible items, compact mode, always on top, screen selection and centering. **Customize bar** includes a continuous 0–75% transparency control. You can also press **Shift+F10** while the bar has focus.
+
+Use **X** to keep Eclipse running in the system tray and renewing the shared connection. Click its tray icon to restore the window. Without a tray icon, the window stays accessible in a minimized state. **Quit Eclipse** in the menu closes the app and withdraws the connection. Model services keep running.
 
 <details><summary>See the model library and custom display settings</summary>
 
@@ -43,8 +45,8 @@ The optional **RTX Spark N1X** profile was developed on the [ASUS ProArt P16 H76
 | What you want to do | In Eclipse |
 | --- | --- |
 | Serve a long document | Pick **Qwen 4 NVFP4** or **Mistral 5 Nano MXFP4**, then select 8K through 1M context. Preview the memory estimate as you change SSD embedding offload, parallel requests and speculative decoding. |
-| Rank alternatives while chat stays loaded | Turn on **Pair NVIDIA Decision**. NVIDIA Nemotron Decision NVFP4 also runs on its own. Test choices, yes/no or an ordered scale. |
-| Free up the GPU for a game | **Gaming** pauses the pair. Resume restores your selection. **Stop N1X models** keeps the managed engines off until the next explicit start. |
+| Rank alternatives while chat stays loaded | Turn on **Pair NVIDIA with chat**. NVIDIA Nemotron Decision NVFP4 also runs on its own. Test choices, yes/no or an ordered scale. |
+| Free up the GPU for a game | **Gaming** pauses managed N1X workers. After resuming, choose the decision connection for clients again. **Stop N1X models** keeps the managed engines off until the next explicit start. |
 | Work on another screen | Drag the logo, hide individual models or meters, adjust transparency and keep the bar on top. |
 
 <p align="center"><a href="assets/spark-model.png"><img src="assets/spark-model.png" width="49%" alt="Mistral context, SSD offload, vision and memory estimate"></a> <a href="assets/spark-appearance.png"><img src="assets/spark-appearance.png" width="49%" alt="Select the screen and visible controls"></a></p>
@@ -53,21 +55,17 @@ The optional **RTX Spark N1X** profile was developed on the [ASUS ProArt P16 H76
 
 The [N1X family](https://www.nvidia.com/en-us/products/rtx-spark/specifications/) includes different memory configurations. The recipes target the 128 GB model. Windows shared GPU memory overlaps system RAM. Eclipse displays the segments separately. Context and concurrency share a cache budget, so a 1M window is not a promise of 1M tokens for each simultaneous request.
 
-## Optional SkyUse integration on Windows
+## One decision model for local clients
 
-When SkyUse is installed, its vision model appears under **Decision** alongside text rankers. Select **Clef Flash**, **D3 Flash** or the generic vision entry to see which service manages it. **Ready** requires the expected model ID from the local API. **On demand** means SkyUse can release the model between sessions. The integration keeps private IDs hidden and never contacts external SkyUse endpoints.
+Open **Decisions** to select the service that local clients can use.
 
-With a shared local System One profile, **Vision + text** means the same model receives images and text describing motion. One service gets one card. This label describes the configured inputs. It does not imply general chat support. For your own local API, select the exact model ID in Eclipse. The association requires the same loopback address, port and model ID. [How matching works](docs/setup.md#optional-skyuse-model-matching)
+Pick **NVIDIA Nemotron Decision** for text choices and motion facts or **Clef Flash** for the same tasks plus image input. Each model has its own protocol and inputs. **Use** connects a running model. **Start** loads a managed service after its checks pass. Only the model marked **Active · Ready** is shared with compatible clients such as SkyUse. An existing client configuration takes precedence.
 
-When the local SkyUse motion profile points to **NVIDIA Decision**, the existing card also shows **SkyUse motion**. This describes the configuration. Eclipse checks service readiness through the ASUS supervisor. **Stop N1X models** also stops the shared Decision service. The separate vision service is unaffected.
+![One active decision model and two choices, using example data](assets/decisions.png)
 
-<details><summary>See the SkyUse status panel</summary>
+**Bring your own service.** Select an exact local vLLM model ID, set its role to **Decision model** and configure the actual protocol and inputs. The bar shows one selector. Connecting, disconnecting and controlling the service are separate operations. The optional N1X Clef launcher requires a locally cached image and weights.
 
-![Separate text and vision services, with example data](assets/catalog-local.png)
-
-![SkyUse with a verified local model and an additional configured profile, using example data](assets/skyuse.png)
-
-</details>
+[Set up your model and read the client contract](docs/decision-models.md) · [See the settings](assets/decision-settings.png)
 
 ## Choose the right connection
 
@@ -128,15 +126,19 @@ The CLI may use a subscription or a separate billing method depending on your ac
 
 Eclipse updates the desktop app. Saved profiles, display preferences, model files and running services stay in place. API keys held only in memory expire when the app exits. See [update verification and recovery](docs/updates.md).
 
+**Optional on Windows.** With a managed installation of SkyUse, open **Updates → SkyUse** to check, install or switch its automatic updates on or off. Eclipse follows SkyUse’s own preference even when Eclipse updates are manual. It checks about every 15 minutes while running, including in the tray. SkyUse verifies the release and installs between sessions. No Eclipse release or restart is required.
+
 <details><summary>See update settings</summary>
 
 ![Automatic, notification-only and manual choices](assets/updates.png)
+
+![Independent updates for an installed SkyUse client, with example data](assets/skyuse-updates.png)
 
 </details>
 
 ## What stays local
 
-Eclipse persists profile settings and display preferences in your user account. Hardware readings, trial questions and responses stay out of the profile file. API keys entered in the password field are session-only. SSH uses your existing OpenSSH configuration. Standard hosts run [a short Python helper](src-tauri/host.py) over standard input on request. The standalone N1X profile stores its helper, weights and private credentials under the WSL user's home. No permanent Eclipse daemon is installed.
+Eclipse persists profile settings and display preferences in your user account. A selected decision service publishes short-lived local connection metadata without keys. Hardware readings, trial questions and responses stay out of the profile file. API keys entered in the password field are session-only. SSH uses your existing OpenSSH configuration. Standard hosts run [a short Python helper](src-tauri/host.py) over standard input on request. The standalone N1X profile stores its helper, weights and private credentials under the WSL user's home. No permanent Eclipse daemon is installed.
 
 Read [the trust boundaries](SECURITY.md) before connecting a machine. In particular, keep the vLLM port private and use a tunnel or secure reverse proxy. [vLLM's security guidance](https://docs.vllm.ai/en/stable/usage/security/) explains the limits of API-key protection.
 

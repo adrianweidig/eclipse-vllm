@@ -75,6 +75,7 @@ class HostTest(unittest.TestCase):
             with self.assertRaises(host.Failure):
                 host.existing(ATTACHED, "stop")
             self.assertIn("eclipse-vllm.spark", docker.call_args.args[3])
+            self.assertIn("eclipse-vllm.decision", docker.call_args.args[3])
             self.assertEqual(docker.call_count, 1)
 
     def test_systemd_checks_target_and_executable(self):

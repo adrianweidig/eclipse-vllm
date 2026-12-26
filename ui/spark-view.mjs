@@ -1,7 +1,15 @@
 import { escape as e, asPercent } from './state.mjs'
 import { icon as icon } from './icons.mjs'
-import { barSky, localState, pinSlots, rail, visibilityItems, displaySections } from './model-cards.mjs'
-import { decisionUse, skyMotion, skyChip, skyTitle, skyCard, skyName } from './skyuse.mjs'
+import { localState, pinSlots, rail, visibilityItems, displaySections } from './model-cards.mjs'
+import {
+  decisionChip,
+  decisionGroup,
+  describeActive,
+  localClef,
+  records,
+  sectionName,
+  visibleChooser,
+} from './decisions.mjs'
 import {
   Q,
   M,
@@ -66,8 +74,8 @@ export function connect({ env, device, p, lib, detected, t, field, datalist, for
   return `<div class="spHead"><div><span class="eyebrow">WINDOWS &nbsp; / &nbsp; ARM64</span><h2>RTX Spark N1X</h2></div>
     <span class="pill ${device.n1x ? 'good' : ''}"><b></b>${device.n1x ? t('N1X detected', 'N1X erkannt') : t('Check device', 'Gerät prüfen')}</span></div>
     <p class="subtitle">${t(
-      'Control Qwen, Mistral and Decision together. Saving a profile never loads a model.',
-      'Qwen, Mistral und Decision gemeinsam steuern. Beim Speichern wird kein Modell geladen.',
+      'Manage chat and decision models. Saving a profile never loads a model.',
+      'Chat- und Entscheidungsmodelle steuern. Beim Speichern wird kein Modell geladen.',
     )}</p>
     <form id="settings" class="fields spConnection">
     ${field('name', t('Profile name', 'Profilname'), p.name, 'required maxlength="64"')}
@@ -107,8 +115,8 @@ export function connect({ env, device, p, lib, detected, t, field, datalist, for
             'Die Leiste liest den aktuellen Zustand lokal. API-Schlüssel bleiben beim Supervisor.',
           )
         : t(
-            'Use a regular WSL user with Python 3 and local Docker. Reserve ports 8000 and 8002 for this profile.',
-            'WSL-Benutzer ohne Root-Rechte, Python 3 und lokales Docker erforderlich. Ports 8000 und 8002 freihalten.',
+            'Use a regular WSL user with Python 3 and local Docker. Reserve 8000 for chat, 8002 for NVIDIA and 8101 for Clef.',
+            'WSL-Benutzer ohne Root-Rechte, Python 3 und lokales Docker erforderlich. Ports 8000 für Chat, 8002 für NVIDIA und 8101 für Clef freihalten.',
           ),
       'lock',
     )}
@@ -140,6 +148,23 @@ export function gauges(ctx) {
     )
     .join('')
 }
+function overall(ctx) {
+  const { r } = ctx,
+    c = localClef(ctx.decisions)
+  if (r?.desired === 'on' || r?.profile === 'gaming' || r?.error || r?.state === 'failed') return r
+  if (c.loading) return { ...r, ready: false, state: 'starting' }
+  return c.ready && c.owned ? { ...r, state: 'ready', ready: true } : r
+}
+function stopDisabled(ctx) {
+  const { r, pending, decisions } = ctx
+  return (
+    !r ||
+    !!r.error ||
+    (r.desired !== 'on' && !localClef(decisions).canStop) ||
+    pending === 'stop' ||
+    decisions?.busy
+  )
+}
 export function tooltip(ctx) {
   const { r, t } = ctx
   return [
@@ -149,11 +174,11 @@ export function tooltip(ctx) {
           (r.decision_ready && r.variant !== D ? ' + Decision' : '') +
           ' · '
         : '') +
-      label(r, t),
+      label(overall(ctx), t),
     numbers(ctx)
       .map((m) => m.title + ' ' + m.amount + ' GiB')
       .join(' · '),
-    ...(ctx.sky ? [skyTitle(ctx.sky, t)] : []),
+    ...(visibleChooser(ctx.lib) ? [describeActive(ctx).detail] : []),
   ].join('\n')
 }
 const condition = (r, t) =>
@@ -164,45 +189,37 @@ export function strip(ctx) {
     visible = (key) => !b.hidden.includes(key)
   const data = numbers(ctx)
   return `<div class="spStrip ${b.compact ? 'dense' : 'wide'}">
-    <div class="grip" data-drag title="${t('Drag to another display', 'Auf einen anderen Bildschirm ziehen')}">${mark}<div><strong>Eclipse</strong>${condition(r, t)}</div></div>
+    <div class="grip" data-drag title="${t('Drag to another display', 'Auf einen anderen Bildschirm ziehen')}">${mark}<div><strong>Eclipse</strong>${condition(overall(ctx), t)}</div></div>
     ${rail(
       [
-        ...families.filter(visible).map((id) => {
-          const v = variantFor(id, r),
-            on = ready(r, v),
-            opt = saved(r, v)
-          const state = localState(r, v, t)
-          const text = id === D ? t('Text', 'Text') : precision(v)
-          const details = id === D ? text + ' · FP4' : text + ' · ' + size(opt.context_window || 8192)
-          const title = [
-            names[id],
-            state,
-            id === D && skyMotion(ctx.sky, ctx.p)
-              ? t('SkyUse motion profile configured', 'SkyUse-Bewegungsprofil eingerichtet')
-              : null,
-            t('Settings', 'Einstellungen'),
-          ]
-            .filter(Boolean)
-            .join(' · ')
-          const play = on ? t('Quick test', 'Kurztest') : t('Start', 'Start')
-          const starting = !on && inUse(r, v) && r.state === 'starting'
-          const failed = !on && inUse(r, v) && r.state === 'failed'
-          return {
-            role: id === D ? 'decision' : 'chat',
-            html: `<div class="spSlot c${families.indexOf(id)} ${on ? 'isOn' : failed ? 'failed' : ''}">
+        ...families
+          .filter((id) => id !== D && visible(id))
+          .map((id) => {
+            const v = variantFor(id, r),
+              on = ready(r, v),
+              opt = saved(r, v)
+            const state = localState(r, v, t)
+            const details = precision(v) + ' · ' + size(opt.context_window || 8192)
+            const title = [names[id], state, t('Settings', 'Einstellungen')].join(' · ')
+            const play = on ? t('Quick test', 'Kurztest') : t('Start', 'Start')
+            const starting = !on && inUse(r, v) && r.state === 'starting'
+            const failed = !on && inUse(r, v) && r.state === 'failed'
+            return {
+              role: 'chat',
+              html: `<div class="spSlot c${families.indexOf(id)} ${on ? 'isOn' : failed ? 'failed' : ''}">
           <button data-act="sp-model" data-value="${id}" title="${e(title)}" aria-label="${e(title)}">
-            <strong>${id === D ? 'NVIDIA' : names[id]}</strong><small>${e(starting || failed ? state : details)}</small></button>
+            <strong>${names[id]}</strong><small>${e(starting || failed ? state : details)}</small></button>
           ${tiny('sp-play', play + ' · ' + names[id], on ? 'terminal' : 'play', !!pending || starting || (!on && r?.profile === 'gaming'), 'spRun', id)}
         </div>`,
-          }
-        }),
-        ...(barSky(lib, ctx.sky) ? [{ role: 'decision', html: skyChip(ctx.sky, t) }] : []),
+            }
+          }),
+        ...(visibleChooser(lib) ? [{ role: 'decision', html: decisionChip(ctx) }] : []),
         ...pinSlots(ctx),
       ],
       t,
     )}
     <div class="spBarActions">
-    ${tiny('sp-stop', t('Stop N1X models', 'N1X-Modelle stoppen'), 'stop', !r || !!r.error || r.desired !== 'on' || pending === 'stop', 'danger')}
+    ${tiny('sp-stop', t('Stop N1X models', 'N1X-Modelle stoppen'), 'stop', stopDisabled(ctx), 'danger')}
     ${tiny('overview', t('Models', 'Modelle'), 'dash')}
     ${lib.profiles.length > 1 ? tiny('cycle', t('Next profile', 'Nächstes Profil'), 'next') : ''}</div>
     ${data
@@ -220,20 +237,31 @@ export function appearance(ctx) {
   const available = visibilityItems(ctx)
   const { t, lib, info, select, button } = ctx,
     b = lib.sparkBar
+  const screens = info.list.map((m, n) => [
+    m.key,
+    `${t('Screen', 'Bildschirm')} ${m.number || n + 1} · ${m.width} × ${m.height} · ${m.scale}${t('%', ' %')}`,
+  ])
+  const preview = available
+    .filter(([, , on]) => on)
+    .map(([id, name]) => {
+      const label = id === 'decisions' ? describeActive(ctx).label : name
+      return `<span title="${e(label)}">${e(label)}</span>`
+    })
+    .join('')
   const check = (key, title, on) =>
-    `<label class="spCheck"><input type="checkbox" data-pref="${e(key)}" ${on ? 'checked' : ''}>${e(title)}</label>`
+    `<label class="spCheck"><input type="checkbox" data-pref="${e(key)}" ${on ? 'checked' : ''}><span>${e(title)}</span></label>`
   return `<h2>${t('Control bar', 'Modellleiste')}</h2><p class="subtitle">${t(
     'Drag the logo to move the bar. Right-click for display options. Hiding an item leaves the service running.',
     'Am Logo verschieben, per Rechtsklick anpassen. Ausgeblendete Modelle laufen weiter.',
   )}</p>
-  <div class="spPreview"><div class="grip">${ctx.mark}<strong>Eclipse</strong></div>
-  ${available
-    .filter(([, , on]) => on)
-    .map(([, name]) => `<span>${e(name)}</span>`)
-    .join('')}${icon('tune')}</div>
-  <form id="appearance" class="fields spForm">${select('monitor', t('Screen', 'Bildschirm'), lib.monitor, [['', t('Primary display', 'Hauptbildschirm')], ...info.list.map((m, n) => [m.key, `${n + 1}  ·  ${m.width} × ${m.height}   ·   ${m.scale}%   ·   ${m.key}`])])}
+  <div class="spPreview" role="group" aria-label="${t('Bar preview', 'Leistenvorschau')}"><div class="grip">${ctx.mark}<strong>Eclipse</strong></div>
+  ${preview}${icon('tune')}</div>
+  <form id="appearance" class="fields spForm">${select('monitor', t('Screen', 'Bildschirm'), lib.monitor, [['', t('Primary display', 'Hauptbildschirm')], ...screens])}
     <div class="spRow">${check('pinned', t('Always on top', 'Im Vordergrund'), lib.pinned)}${check('compact', t('Compact', 'Kompakt'), b.compact)}${check('minimized', t('Hide at login', 'Bei Anmeldung ausblenden'), b.minimized)}</div>
-    <label class="spRange"><span>${t('Transparency', 'Transparenz')}</span><input type="range" min="0" max="75" step="1" data-pref="transparency" value="${b.transparency}"><output id="spPercent">${b.transparency}%</output></label>
+    <label class="spRange"><span>${t('Transparency', 'Transparenz')}</span>
+      <small aria-hidden="true">0–75${t('%', ' %')}</small>
+      <input id="spTransparency" type="range" min="0" max="75" step="1" data-pref="transparency" value="${b.transparency}">
+      <output for="spTransparency" id="spPercent">${b.transparency}${t('%', ' %')}</output></label>
     <div class="spread"><strong>${t('Visible items', 'Sichtbare Elemente')}</strong><div class="actions">${ctl('minimal', 'Minimal', '', 'small flat')}${ctl('all', t('Show all', 'Alle anzeigen'), '', 'small flat')}</div></div>
     <div class="visibilityGroups">${displaySections(ctx, check)}</div>
     ${lib.profiles.some((p) => p.kind !== 'spark' && p.id !== lib.active) ? `<small>${t('Pinned connections are checked every 30 seconds while the bar is visible.', 'Angeheftete Verbindungen werden bei sichtbarer Leiste alle 30 Sekunden geprüft.')}</small>` : ''}
@@ -267,9 +295,8 @@ function modelButton(ctx, id) {
   const description = [
     precision(v),
     size(values.context_window || 8192),
-    ...(id === D
-      ? [decisionUse(ctx.sky, p, t)]
-      : [values.ssd_offload ? 'SSD' : 'GPU', ...(id === Q || values.vision ? ['Vision'] : [])]),
+    values.ssd_offload ? 'SSD' : 'GPU',
+    ...(id === Q || values.vision ? ['Vision'] : []),
   ].join(' · ')
   return `<div class="spCard c${families.indexOf(id)} ${on ? 'isOn' : ''}">
     <button class="spCardName" data-act="sp-model" data-value="${id}">
@@ -283,6 +310,7 @@ function modelButton(ctx, id) {
 export function dashboard(ctx) {
   const { t, r, pending, device, lib, explain } = ctx
   const on = r.desired === 'on',
+    clef = localClef(ctx.decisions),
     gaming = r.profile === 'gaming',
     gpu = device.gpu_live || {}
   const active = names[family(r.variant)] || 'vLLM',
@@ -294,8 +322,10 @@ export function dashboard(ctx) {
   const title = gaming
     ? t('Gaming pause', 'Gaming-Pause')
     : on
-      ? active + (paired ? ' + NVIDIA Decision' : '')
-      : t('Local models', 'Lokale Modelle')
+      ? active + (paired ? ' + NVIDIA Decision' : clef.ready && clef.owned ? ' + Clef Flash' : '')
+      : clef.canStop
+        ? 'Clef Flash'
+        : t('Local models', 'Lokale Modelle')
   const headline = device.installed_bytes
     ? fmt(device.installed_bytes / gib, lib, 0) + ' GiB'
     : t('Unified memory', 'Gemeinsamer Speicher')
@@ -318,7 +348,7 @@ export function dashboard(ctx) {
   const error = r.error || (r.docker === false ? 'docker' : r.state === 'failed' ? 'spark_start' : null)
   return `<section class="spDash">
     <div class="spHero">
-      <div class="spHead"><span class="eyebrow">RTX SPARK N1X &nbsp; / &nbsp; ${headline}</span>${condition(r, t)}</div>
+      <div class="spHead"><span class="eyebrow">RTX SPARK N1X &nbsp; / &nbsp; ${headline}</span>${condition(overall(ctx), t)}</div>
       <h2>${title}</h2>
       <div class="spHeroStats">${e(telemetry.join('  ·  ') || t('Windows · Local vLLM', 'Windows · Lokales vLLM'))}${phase}</div>
     </div>
@@ -327,23 +357,21 @@ export function dashboard(ctx) {
     ${download(ctx)}
     <div class="spHead"><h4>Chat</h4><span class="spQueue">${e(r.active ?? '—')} ${t('active', 'aktiv')} &nbsp; · &nbsp; ${e(r.queued ?? '—')} ${t('queued', 'wartend')}${tiny('discover', t('Refresh', 'Aktualisieren'), 'refresh', false, 'flat')}</span></div>
     <div class="spList">${[Q, M].map((id) => modelButton(ctx, id)).join('')}</div>
-    <div class="spHead"><h4>Decision</h4>${ctx.button('catalog', t('All models', 'Alle Modelle'), 'next', 'flat small reverse')}</div>
-    <div class="spList">${modelButton(ctx, D)}${skyCard(ctx.sky, t)}</div>
+    ${decisionGroup(ctx, 2)}
     <div class="spFoot">
       ${ctl('access', t('API access', 'API-Zugang'), 'key', 'small')}
       ${ctl('display', t('Display', 'Display') + ' ' + (r.keep_display ? t('on', 'an') : t('auto', 'auto')), 'desktop', 'small ' + (r.keep_display ? 'enabled' : ''), !!error || !!pending)}
       ${ctl('gaming', gaming ? t('Resume', 'Fortsetzen') : 'Gaming', 'power', 'small ' + (gaming ? 'enabled' : ''), !!error || !!pending)}
-      ${ctl('stop', t('Stop N1X models', 'N1X-Modelle stoppen'), 'stop', 'small danger', !on || !!r.error || pending === 'stop')}
+      ${ctl('stop', t('Stop N1X models', 'N1X-Modelle stoppen'), 'stop', 'small danger', stopDisabled(ctx))}
     </div>
   </section>`
 }
-const tabs = ({ t, v, r, sky }) => {
+const tabs = ({ t, v, r }) => {
   const tab = (id) =>
     `<button data-act="sp-model" data-value="${id}" aria-pressed="${family(v) === id}" class="c${families.indexOf(id)}"><b class="${ready(r, variantFor(id, r)) ? 'isOn' : ''}"></b>${e(names[id])}</button>`
   return `<div class="modelTabs">
     <div role="group" aria-label="Chat"><span>Chat</span>${tab(Q)}${tab(M)}</div>
-    <div role="group" aria-label="Decision"><span>Decision</span>${tab(D)}
-    ${sky ? `<button data-act="skyuse" title="${e(skyTitle(sky, t))}">${icon('vision', 15)}${e(skyName(sky, t))}</button>` : ''}</div>
+    <div role="group" aria-label="${sectionName(t)}"><button data-act="decisions" aria-pressed="${v === D}">${icon('rank', 16)}${sectionName(t)}</button></div>
   </div>`
 }
 function fields(ctx) {
@@ -395,7 +423,7 @@ function fields(ctx) {
           (v === LONG ? [0, 1] : [0, 1, 2, 3]).map((n) => [n, n || t('Off', 'Aus')]),
         ),
     ...(v === M ? [row('vision', 'Vision', toggle)] : []),
-    row('with_decision', t('Pair NVIDIA Decision', 'NVIDIA Decision parallel'), toggle),
+    row('with_decision', t('Pair NVIDIA with chat', 'NVIDIA parallel zum Chat'), toggle),
   ]
   return `<div class="spLines">${common.join('')}</div>`
 }
@@ -441,8 +469,7 @@ export function editor(ctx) {
   ${
     v === D
       ? `<div class="spDecision"><strong>${t('Rank, classify or score', 'Auswählen, zuordnen oder bewerten')}</strong>
-  <p>${t('Test two to 256 alternatives within 8,192 input tokens. To use Decision alongside chat, turn it on in Qwen or Mistral settings.', 'Teste zwei bis 256 Alternativen mit insgesamt bis zu 8.192 Eingabetokens. Für den Parallelbetrieb aktiviere Decision bei Qwen oder Mistral.')}</p>
-  ${skyMotion(ctx.sky, p) ? `<p>${t('SkyUse is configured to evaluate motion data through this same service. Its vision service is independent.', 'SkyUse kann Bewegungsdaten mit diesem Dienst auswerten. Der Bilddienst arbeitet davon unabhängig.')}</p>` : ''}
+  <p>${t('Test 2 to 256 options with up to 8,192 input tokens. Use Decision models to manage the service and its client connection.', 'Teste zwei bis 256 Optionen mit bis zu 8.192 Eingabetokens. Unter „Entscheidungsmodelle“ steuerst du den Dienst und die Clientverbindung.')}</p>
   ${ctl('trial', t('Try Decision', 'Decision ausprobieren'), 'spark', 'primary')}</div>`
       : fields(ctx)
   }
@@ -454,7 +481,7 @@ export function editor(ctx) {
   <footer>
     <div class="actions">${v !== D ? ctl('reset', t('Defaults', 'Standard'), 'refresh', 'small flat') : ''}${condition(r, t)}</div>
     <div class="actions">${v !== D ? ctl('save', t('Save', 'Speichern'), 'check', '', disabledSave) : ''}
-    ${ctl(prepared ? 'start' : 'prepare', startLabel, prepared ? 'play' : 'hide', 'primary', disabled || (!prepared && r.preparing) || (prepared && (r.profile === 'gaming' || (live && !restart))))}</div>
+    ${v === D && prepared ? ctx.button('decisions', sectionName(t), 'rank', 'primary') : ctl(prepared ? 'start' : 'prepare', startLabel, prepared ? 'play' : 'hide', 'primary', disabled || (!prepared && r.preparing) || (prepared && (r.profile === 'gaming' || (live && !restart))))}</div>
   </footer></section>`
 }
 
@@ -532,12 +559,14 @@ export function access(ctx) {
   const { t, r, p } = ctx
   const endpoints = [
     ['Chat · OpenAI API', 'http://127.0.0.1:8000/v1', r.chat_ready],
-    ['NVIDIA Decision', 'http://127.0.0.1:8002/v1/decide', r.decision_ready],
+    ...records(ctx)
+      .filter((m) => m.active)
+      .map((m) => [m.name, m.origin + '/v1/' + m.protocol, m.ready]),
   ]
-  return `<section class="spAccess"><div class="spHead"><h2>${t('Local API access', 'Lokaler API-Zugang')}</h2>${condition(r, t)}</div>
+  return `<section class="spAccess"><div class="spHead"><h2>${t('Local API access', 'Lokaler API-Zugang')}</h2>${condition(overall(ctx), t)}</div>
  <p>${t(
-   'Connect a local client to the active model. The same key works for both services. Keep the key private.',
-   'Verbinde einen lokalen Client mit dem aktiven Modell. Beide Dienste verwenden denselben Schlüssel. Halte ihn geheim.',
+   'The chat service and NVIDIA use the N1X key. Decision clients follow the active model and its own access settings.',
+   'Chat und NVIDIA verwenden den N1X-Schlüssel. Entscheidungsclients nutzen das aktive Modell mit dessen Zugangseinstellungen.',
  )}</p>
  ${endpoints
    .map(
@@ -545,10 +574,11 @@ export function access(ctx) {
        name,
        url,
        live,
-     ]) => `<div class="spEndpoint"><div><strong>${name}</strong> · ${live ? t('Ready', 'Bereit') : t('Offline', 'Offline')}<code>${url}</code></div>
+     ]) => `<div class="spEndpoint"><div><strong>${e(name)}</strong> · ${live ? t('Ready', 'Bereit') : t('Offline', 'Offline')}<code>${e(url)}</code></div>
  ${tiny('sp-copy-url', t('Copy address', 'Adresse kopieren'), 'copy', false, '', url)}</div>`,
    )
    .join('')}
+ ${ctx.button('decisions', sectionName(t), 'rank', 'small')}
  ${p.sparkMode === 'supervisor' ? ctl('open-web', t('Open web chat', 'Webchat öffnen'), 'globe', '', !r.chat_ready) : ''}
  ${ctl('copy-key', t('Copy API key', 'API-Schlüssel kopieren'), 'key', 'primary', !r.chat_ready && !r.decision_ready)}
  <p>${t(

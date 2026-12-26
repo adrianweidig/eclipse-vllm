@@ -1,74 +1,93 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mergeConnections } from '../ui/connections.mjs'
-import { skyChip, skyView } from '../ui/skyuse.mjs'
 import { stripWidth } from '../ui/spark.mjs'
 import { updateView } from '../ui/updates.mjs'
 import { blankLibrary } from '../ui/state.mjs'
 import { createDesktopTools } from '../ui/desktop-tools.mjs'
 
-test('SkyUse changes resize the strip passively and leave editing and visibility alone', async () => {
-  const lib = { ...blankLibrary('de'), active: 'n1x', profiles: [{ id: 'n1x', kind: 'spark' }] }
-  const state = { lib, env: { os: 'windows' }, view: 'bar', info: { visible: false } }
-  let sky = { source: 'managed' },
-    refresh = 0
-  const layout = []
-  const tools = createDesktopTools({
-    snapshot: () => state,
-    invoke: async (cmd) => {
-      assert.equal(cmd, 'skyuse_status')
-      return sky
-    },
-    place: (...args) => layout.push(args),
-    refreshView: () => refresh++,
-  })
-  await tools.checkSky()
-  assert.deepEqual(layout, [[false, true]])
-  assert.equal(refresh, 1)
-  sky = null
-  state.view = 'models'
-  await tools.checkSky()
-  assert.equal(refresh, 1)
-  lib.sparkBar.hidden = ['skyuse']
-  state.view = 'bar'
-  sky = { source: 'external' }
-  await tools.checkSky()
-  assert.equal(layout.length, 1)
-  assert.equal(tools.sky.source, 'external')
-})
-
 const t = (en) => en
 const noop = () => ''
-
-test('A pending initial probe must not delay the first on-demand transition', async (ctx) => {
-  ctx.mock.timers.enable({ apis: ['Date', 'setInterval', 'setTimeout'], now: 1 })
+function stateForTest() {
   const lib = { ...blankLibrary('de'), active: 'local', profiles: [{ id: 'local', kind: 'spark' }] }
-  const state = { lib, env: { os: 'windows' }, view: 'bar', info: { visible: true } }
+  return { lib, env: { os: 'windows' }, view: 'bar', info: { visible: true } }
+}
+
+test('A status read cannot overwrite a completed decision switch', async () => {
+  const state = stateForTest()
+  let resolveStatus
+  const actions = []
+  const tools = createDesktopTools({
+    snapshot: () => state,
+    refreshView: noop,
+    invoke: async (method, { request }) => {
+      assert.equal(method, 'decision_operation')
+      actions.push(request.operation)
+      if (request.operation === 'status')
+        return new Promise((resolve) => {
+          resolveStatus = resolve
+        })
+      return { selected: 'second', active: 'second', expiresAt: 123 }
+    },
+  })
+  const pending = tools.checkDecision()
+  await tools.changeDecision({ operation: 'use', id: 'second' })
+  resolveStatus({ selected: 'first', active: 'first' })
+  await pending
+  assert.deepEqual(actions, ['status', 'use'])
+  assert.equal(tools.decisions.active, 'second')
+  assert.equal(tools.decisions.busy, false)
+  state.lib.profiles = []
+  await tools.checkDecision()
+  assert.equal(tools.decisions.active, undefined)
+  assert.deepEqual(actions, ['status', 'use'])
+})
+
+test('Editing the model on the same profile invalidates a delayed status read', async () => {
+  const state = stateForTest()
+  let complete
+  const tools = createDesktopTools({
+    snapshot: () => state,
+    refreshView: noop,
+    invoke: () =>
+      new Promise((resolve) => {
+        complete = resolve
+      }),
+  })
+  const pending = tools.checkDecision()
+  await tools.checkDecision(true)
+  complete({ selected: 'local', active: 'local', expiresAt: Math.floor(Date.now() / 1000) + 45 })
+  await pending
+  assert.equal(tools.decisions.active, undefined)
+})
+test('Background checks are passive, quicker while loading, and throttled while hidden', async (ctx) => {
+  ctx.mock.timers.enable({ apis: ['Date', 'setInterval', 'setTimeout'], now: 1 })
+  const state = stateForTest()
   let probes = 0
   const tools = createDesktopTools({
     snapshot: () => state,
-    place: noop,
     refreshView: noop,
-    invoke: async (method) => {
-      assert.equal(method, 'skyuse_status')
-      return { source: 'managed', decision: { service: ++probes === 1 ? 'ready' : 'unreachable' } }
+    invoke: async (method, { request }) => {
+      assert.equal(method, 'decision_operation')
+      assert.equal(request.operation, 'status')
+      return { starting: ++probes === 2 }
     },
   })
-  const pending = tools.checkSky()
+  await tools.checkDecision()
   tools.watch()
-  await pending
-  ctx.mock.timers.tick(4999)
+  ctx.mock.timers.tick(5999)
   assert.equal(probes, 1)
   ctx.mock.timers.tick(1)
   await Promise.resolve()
-  assert.equal(tools.sky.decision.service, 'unreachable')
   assert.equal(probes, 2)
+  ctx.mock.timers.tick(3000)
+  await Promise.resolve()
+  assert.equal(probes, 3)
   state.info.visible = false
   ctx.mock.timers.tick(29000)
-  assert.equal(probes, 2)
-  state.info.visible = true
-  ctx.mock.timers.tick(1000)
   assert.equal(probes, 3)
+  ctx.mock.timers.tick(1000)
+  assert.equal(probes, 4)
 })
 
 const api = { id: 'api', name: 'Lab', kind: 'endpoint', url: 'https://gpu.example.org/v1' }
@@ -112,35 +131,11 @@ test('AI imports protect the profile limit and existing session IDs', () => {
   assert.equal(mergeConnections(full, [full.profiles[3]]).skipped, 1)
 })
 
-test('SkyUse separates verified serving from an on-demand profile, aliases and external endpoints', () => {
-  const s = {
-    enabled: true,
-    onDemand: true,
-    source: 'managed',
-    schedule: { parallel: 8, limit: 16, stagger: 50, target: 780 },
-    decision: { model: 'Cloudflare/clef-flash', protocol: 'systemone', service: 'ready' },
-  }
-  assert.match(skyChip(s, t), /confirmed.*SkyUse/s)
-  assert.match(skyView(s, t, noop), /8 \/ 16.*780 ms/s)
-  s.decision.service = 'timeout'
-  assert.match(skyChip(s, t), /On demand/)
-  assert.doesNotMatch(skyChip(s, t), /skyChip confirmed/)
-  s.decision.service = 'different'
-  assert.match(skyChip(s, t), /Other ID/)
-  s.decision = { model: null, service: 'external', protocol: 'openai' }
-  s.source = 'external'
-  s.onDemand = false
-  assert.match(skyView(s, t, noop), /Custom model.*External endpoint.*Not probed.*Unconfirmed/s)
-  s.decision = { model: '<b>sample</b>', service: 'ready' }
-  s.enabled = false
-  assert.doesNotMatch(skyView(s, t, noop), /<b>sample|skyTag confirmed/)
-  assert.match(skyChip(s, t), /Events only/)
-  assert.equal(skyChip(null, t), '')
-  const lib = blankLibrary('de')
-  const before = stripWidth(lib)
-  assert.ok(stripWidth(lib, s) > before)
-  lib.sparkBar.hidden = ['skyuse']
-  assert.equal(stripWidth(lib, s), before)
+test('One optional decision slot controls strip width independently of chat', () => {
+  const { lib } = stateForTest()
+  const width = stripWidth(lib)
+  lib.sparkBar.hidden = ['decisions']
+  assert.ok(stripWidth(lib) < width)
 })
 
 test('Only staged releases offer installation and the update panel never prints system errors', () => {
@@ -157,4 +152,25 @@ test('Only staged releases offer installation and the update panel never prints 
   assert.match(draw({ staged: '0.4.0' }), /update-apply/)
   assert.doesNotMatch(draw({ error: 'example private error message' }), /private error/)
   assert.match(draw({ error: 'update_signature' }), /Signature check failed/)
+})
+
+test('Client updates require a managed installation, preserve privacy and wait for idle', () => {
+  const draw = (skyuse, channel = 'skyuse') =>
+    updateView({
+      t,
+      env: { version: '0.5.0' },
+      button: (act, _title, _ico, _style, attrs) => `[${act} ${attrs}]`,
+      notice: (message) => message,
+      updates: { mode: 'manual', supported: true, staged: '0.5.1' },
+      skyuse,
+      channel,
+    })
+  const client = { managed: true, current: '4.4.0', auto: true, available: true, latest: '4.5.0' }
+  assert.doesNotMatch(draw(null), /SkyUse|select-updater|companion-/)
+  assert.doesNotMatch(draw({ ...client, managed: false }), /companion-/)
+  assert.match(draw(client), /companion-apply \]/)
+  assert.match(draw({ ...client, blocked: true }), /companion-apply disabled/)
+  assert.match(draw({ ...client, blocked: true }, 'eclipse'), /update-apply disabled/)
+  assert.doesNotMatch(draw({ ...client, error: 'private details' }), /private details/)
+  assert.doesNotMatch(draw(client), /update-policy|update-apply|update-download/)
 })

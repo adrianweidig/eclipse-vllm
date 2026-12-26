@@ -87,10 +87,10 @@ jobs:
           $app = Join-Path $env:LOCALAPPDATA 'Eclipse vLLM\eclipse-vllm.exe'
           $dir = Join-Path $env:APPDATA 'io.github.adrianweidig.eclipse-vllm'
           if ((Test-Path -LiteralPath $dir) -or (Test-Path -LiteralPath $app)) { throw 'Expected a fresh hosted runner' }
-          $from = '0.4.0'
+          $from = '0.4.1'
           $previous = Join-Path $env:RUNNER_TEMP "Eclipse-$from.exe"
           Invoke-WebRequest "https://github.com/adrianweidig/eclipse-vllm/releases/download/v$from/Eclipse-vLLM-$from-windows-x64-setup.exe" -OutFile $previous
-          if ((Get-FileHash -LiteralPath $previous).Hash -ne '37d6605589b9643623cd89d809a2f5f547cade0d3325671c8d9053b1473b3487') { throw 'Bootstrap package mismatch' }
+          if ((Get-FileHash -LiteralPath $previous).Hash -ne '9fc2546bf21179f79ee5375fc47053470ab2154dfcacac56189ce09513f00c9d') { throw 'Bootstrap package mismatch' }
           function Install-EclipsePackage([string]$File, [string[]]$Flags, [string]$Expected) {
             $p = Start-Process -FilePath $File -ArgumentList $Flags -WindowStyle Hidden -PassThru
             if (!$p.WaitForExit(90000) -or $p.ExitCode -ne 0) { throw 'Silent setup failed' }

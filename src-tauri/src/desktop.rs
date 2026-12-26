@@ -42,6 +42,26 @@ fn monitors(window: &WebviewWindow) -> Result<Vec<Monitor>> {
     Ok(list)
 }
 
+// Position order can differ from the Windows display numbers, and numbers
+// need not be consecutive. Keep native keys private to the selection value.
+fn display_numbers<'a>(keys: impl Iterator<Item = &'a str>) -> Vec<usize> {
+    let numbers: Vec<usize> = keys
+        .map(|key| {
+            key.strip_prefix(r"\\.\DISPLAY")
+                .and_then(|s| s.parse().ok())
+                .unwrap_or_default()
+        })
+        .collect();
+    if numbers
+        .iter()
+        .enumerate()
+        .any(|(i, n)| *n == 0 || numbers[..i].contains(n))
+    {
+        return (1..=numbers.len()).collect();
+    }
+    numbers
+}
+
 fn reveal(window: &WebviewWindow) {
     let _ = window.unminimize();
     // The monitor that hosted the bar may have disappeared while it was hidden.
@@ -74,6 +94,24 @@ fn toggle(app: &AppHandle) {
     }
 }
 
+pub fn window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
+    let tauri::WindowEvent::CloseRequested { api, .. } = event else {
+        return;
+    };
+    if window.label() != "main" {
+        return;
+    }
+    // Keep the WebView, manager and renewal worker alive on a native close
+    // (e.g. Alt+F4). The explicit Quit command uses app.exit directly.
+    let tray = window.app_handle().tray_by_id(TRAY).is_some();
+    if (tray && window.hide().is_ok()) || window.minimize().is_ok() {
+        api.prevent_close();
+    } else {
+        // Never strand an instance lock behind an inaccessible window.
+        window.app_handle().exit(0);
+    }
+}
+
 #[tauri::command]
 pub async fn screens(window: WebviewWindow) -> Result<Value> {
     // Display interface lookups may consult the graphics driver. Keep them
@@ -95,15 +133,18 @@ fn read_screens(window: WebviewWindow) -> Result<Value> {
         }
     }
     let current = window.current_monitor().map_err(|_| "display")?;
-    let list: Vec<_> = monitors(&window)?
+    let screens = monitors(&window)?;
+    let numbers = display_numbers(screens.iter().map(|m| m.name().map_or("", String::as_str)));
+    let list: Vec<_> = screens
         .iter()
-        .map(|m| {
+        .zip(numbers)
+        .map(|(m, number)| {
             #[cfg(windows)]
             let legacy_key = m.name().and_then(|name| windows::legacy_key(name));
             #[cfg(not(windows))]
             let legacy_key: Option<String> = None;
             json!({
-                "key":key(m),"legacyKey":legacy_key,"width":m.size().width,"height":m.size().height,
+                "key":key(m),"number":number,"legacyKey":legacy_key,"width":m.size().width,"height":m.size().height,
                 "scale":(100.0*m.scale_factor()).round(),"x":m.position().x,"y":m.position().y
             })
         })
@@ -230,8 +271,7 @@ fn display_key(id: &str) -> bool {
         id,
         "qwen4"
             | "mistral-5-nano"
-            | "nemotron-decision"
-            | "skyuse"
+            | "decisions"
             | "vram"
             | "ram"
             | "shared"
@@ -332,10 +372,7 @@ fn menu(
                 "play:mistral-5-nano",
                 tr("Mistral 5 Nano starten", "Start Mistral 5 Nano"),
             )
-            .text(
-                "play:nemotron-decision",
-                tr("NVIDIA Decision starten", "Start NVIDIA Decision"),
-            )
+            .text("decisions", tr("Entscheidungsmodelle", "Decision models"))
             .text("stop", tr("Aktives Modell stoppen", "Stop active model"))
             .separator()
             .text("profiles", tr("Modellprofile", "Model profiles"))
@@ -362,11 +399,12 @@ fn menu(
     }
     if !options.screens.is_empty() {
         let mut submenu = SubmenuBuilder::new(app, tr("Bildschirm", "Screen"));
-        for (i, (id, w, h)) in options.screens.iter().enumerate() {
+        let numbers = display_numbers(options.screens.iter().map(|s| s.0.as_str()));
+        for ((id, w, h), number) in options.screens.iter().zip(numbers) {
             submenu = submenu.item(&CheckMenuItem::with_id(
                 app,
                 format!("screen:{id}"),
-                format!("{} · {w} × {h}", i + 1),
+                format!("{number} · {w} × {h}"),
                 true,
                 id == &options.monitor,
                 None::<&str>,
@@ -380,7 +418,7 @@ fn menu(
             .separator();
     }
     builder
-        .text("quit", tr("Nur Eclipse beenden", "Quit Eclipse only"))
+        .text("quit", tr("Eclipse beenden", "Quit Eclipse"))
         .build()
 }
 
@@ -454,7 +492,7 @@ pub fn handle_menu(app: &AppHandle, action: &str) {
         "quit" => return app.exit(0),
         "play:qwen4"
         | "play:mistral-5-nano"
-        | "play:nemotron-decision"
+        | "decisions"
         | "stop"
         | "profiles"
         | "trial"
@@ -518,6 +556,19 @@ pub fn tray(app: &mut tauri::App) -> tauri::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn display_numbers_agree_across_menus_without_exposing_device_paths() {
+        let rearranged = [r"\\.\DISPLAY4", r"\\.\DISPLAY2", r"\\.\DISPLAY1"];
+        assert_eq!(display_numbers(rearranged.into_iter()), [4, 2, 1]);
+        for keys in [
+            ["Built-in", "External"],
+            [r"\\.\DISPLAY2", "External"],
+            [r"\\.\DISPLAY2", r"\\.\DISPLAY2"],
+        ] {
+            assert_eq!(display_numbers(keys.into_iter()), [1, 2]);
+        }
+    }
 
     #[test]
     fn tooltip_preserves_whole_utf16_characters() {

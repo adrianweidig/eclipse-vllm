@@ -18,13 +18,40 @@ window.fake = {lib:null, screen:'demo', active:false};
 window.__TAURI__ = { window:{getCurrentWindow:()=>({minimize:()=>{},startDragging:()=>{}})},core:{
   async invoke(k,args) {
     window.calls.push(k);
-    if(k==='read_library')return {os:'windows',arch:'arm64',version:'0.4.1',library:fake.lib,...fake.flags};
+    if(k==='read_library')return {os:'windows',arch:'arm64',version:'0.5.0',library:fake.lib,...fake.flags};
     if(k==='app_update') {
       (fake.updates ||= []).push(args.operation)
       fake.mode=args.mode||fake.mode||'automatic'
-      return {supported:true,mode:fake.mode,current:'0.4.1',staged:args.operation==='check'?'0.4.2':null}
+      return {supported:true,mode:fake.mode,current:'0.5.0',staged:args.operation==='check'?'0.5.1':null}
     }
-    if(k==='skyuse_status')return structuredClone(fake.sky||null);
+    if(k==='companion_update'){
+      const state=fake.client
+      if(!state)return null
+      const op=args.operation
+      ;(fake.clientOps||=[]).push(op)
+      if(op==='enable'||op==='disable') state.auto=op==='enable'
+      if(op==='check') Object.assign(state,{latest:'4.5.0',available:true,status:'available'})
+      if(op==='apply'){
+        if(state.blocked || !state.available) throw 'deferred'
+        Object.assign(state,{current:state.latest,available:false,status:'installed'})
+      }
+      return structuredClone(state)
+    }
+    if(k==='decision_operation'){
+      const req=args.request
+      const state=fake.decisions||={selected:null,active:null,clef:'off'}
+      if(req.operation!=='status') {
+        (fake.decisionActions||=[]).push(structuredClone(req))
+        if(req.operation==='use'||req.operation==='start'){
+          Object.assign(state,{active:req.id,selected:req.id,expiresAt:Math.floor(Date.now()/1000)+45,started:req.operation==='start'})
+          if(req.id==='clef-flash') state.clef='ready'
+        }else{
+          if(req.operation==='stop'&&req.id==='clef-flash')state.clef='off'
+          Object.assign(state,{active:null,selected:null,expiresAt:0,started:false})
+        }
+      }
+      return structuredClone(state)
+    }
     if(k==='begin_discovery'){fake.proposal=args;return "test-session"}
     if(k==='read_discovery')return fake.reply||null;
     if(k==='end_discovery')return;
@@ -130,9 +157,13 @@ def smoke(lang, browser, shots):
     assert page.input_value("[name=token]") == ""
     page.fill("[name=token]", "example-memory-only")
     act("save")
-    page.wait_for_selector(".good")
+    # This fixture advertises only an HTML fragment. A responding API
+    # without a valid model ID must never earn the green ready badge.
+    expected = "ID unklar" if lang == "de-DE" else "ID unknown"
+    page.locator(".modelStatus .pill").filter(has_text=expected).wait_for()
+    assert not page.locator(".modelStatus .pill.good").count()
     assert "example-memory-only" not in page.evaluate("JSON.stringify(fake.lib)")
-    assert page.locator(".model img").count() == 0
+    assert not page.locator(".inventory img,.statusHero img,.model img").count()
     assert page.locator("[data-act=stop], [data-act=start]").count() == 0
     act("connection")
     assert page.is_checked("input[name=controller][value=api]")

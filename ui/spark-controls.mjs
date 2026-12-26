@@ -1,3 +1,4 @@
+import { localClef } from './decisions.mjs'
 import { toggleDisplay } from './model-cards.mjs'
 import * as components from './spark-view.mjs'
 import {
@@ -277,6 +278,7 @@ export function createSpark(host) {
         taskId = ''
       }
       if (snapshot().active?.id === p.id) {
+        if (['start', 'stop', 'gaming'].includes(action)) await host.refreshDecision()
         if (!['open-web', 'copy-key', 'trial'].includes(action)) await inspect(true)
         repaint()
       }
@@ -387,7 +389,8 @@ export function createSpark(host) {
   }
   async function handle(action, button) {
     const id = button?.dataset.value
-    const { view, r, p, lib, x, formKey, form, answer, active } = context()
+    const { view, r, p, lib, x, formKey, form, answer, active, decisions } = context()
+    const stopClef = localClef(decisions).canStop
     if (action === 'mode' && view === 'connection' && isSpark(p)) {
       p.name = document.querySelector('[name=name]').value
       p.sparkMode = id
@@ -431,6 +434,7 @@ export function createSpark(host) {
         return render()
       case 'play': {
         if (!families.includes(id)) return
+        if (id === D) return host.openDecisions(D)
         const next = variantFor(id, r)
         if (ready(r, next)) {
           v = next
@@ -442,23 +446,24 @@ export function createSpark(host) {
           await go('models')
           return launch(next, values, 'prepare', true)
         }
-        if (next === D && view !== 'trial') {
-          v = D
-          await go('trial')
-        }
         return launch(next, values, 'start', true)
       }
       case 'start':
       case 'prepare':
       case 'save':
+        if (v === D && action === 'start') return host.openDecisions(D)
         return launch(v, x, action)
       case 'stop':
-        if (!r.state || r.error || r.desired !== 'on') return
+        if (!r.state || r.error || (r.desired !== 'on' && !stopClef)) return
         if (
-          (r.active || r.queued || r.decision_metrics?.running || working === 'trial') &&
+          (stopClef || r.active || r.queued || r.decision_metrics?.running || working === 'trial') &&
           !(await confirm(
             t('Stop active models?', 'Aktive Modelle stoppen?'),
-            summary(r, t) + '. ' + t('Requests may be interrupted.', 'Anfragen können abbrechen.'),
+            [r.desired === 'on' ? summary(r, t) : '', stopClef ? 'Clef Flash' : '']
+              .filter(Boolean)
+              .join(' + ') +
+              '. ' +
+              t('Requests may be interrupted.', 'Anfragen können abbrechen.'),
             t('Stop', 'Stopp'),
             true,
           ))
@@ -468,15 +473,17 @@ export function createSpark(host) {
       case 'gaming':
         if (
           r.profile !== 'gaming' &&
-          r.desired === 'on' &&
+          (r.desired === 'on' || stopClef) &&
           !(await confirm(
             t('Pause for gaming?', 'Für Gaming pausieren?'),
             t(
-              'Free GPU memory by unloading both services. Resume restores your selection.',
-              'Beide Dienste entladen und GPU-Speicher freigeben. Fortsetzen stellt die Auswahl wieder her.',
+              'Unload managed N1X models. Select the connection for clients again after resuming.',
+              'Verwaltete N1X-Modelle entladen. Nach der Pause die Clientverbindung erneut wählen.',
             ) +
               ' ' +
-              summary(r, t),
+              [r.desired === 'on' ? summary(r, t) : '', stopClef ? 'Clef Flash' : '']
+                .filter(Boolean)
+                .join(' + '),
             t('Pause', 'Pausieren'),
           ))
         )
@@ -534,7 +541,7 @@ export function createSpark(host) {
       forms[formKey] = { ...form, [key]: field.value }
     }
     if (field.dataset.pref === 'transparency')
-      document.querySelector('#spPercent').textContent = field.value + '%'
+      document.querySelector('#spPercent').textContent = field.value + t('%', ' %')
   }
   async function preference(field) {
     const { lib } = snapshot()
@@ -569,6 +576,7 @@ export function createSpark(host) {
       select(family(r.variant) || Q)
       return go('models')
     }
+    if (payload === 'decisions') return host.openDecisions()
     if (payload === 'appearance' || payload === 'catalog') return go(payload)
     if (payload === 'add' && snapshot().view === 'bar') return go('welcome')
     if (

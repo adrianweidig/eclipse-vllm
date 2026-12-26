@@ -8,6 +8,7 @@ from contextlib import contextmanager
 
 from . import Failure
 from .decision_service import (
+    CHECKPOINT,
     MAX_INPUT_TOKENS,
     MAX_REQUEST_BYTES,
     REVISION,
@@ -53,6 +54,7 @@ def health(port, key, model, context):
     if model == DECISION:
         if (
             payload.get("model") == model
+            and payload.get("checkpoint") == CHECKPOINT
             and payload.get("revision") == REVISION
             and payload.get("precision") == "nvfp4"
             and payload.get("max_input_tokens") == MAX_INPUT_TOKENS

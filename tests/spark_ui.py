@@ -16,12 +16,15 @@ const base = {
     model_options:{"nvfp4-256k":{ssd_offload:true,with_decision:true}},
 };
 window.demo={...base};
-fake.sky={source:'managed',enabled:true,onDemand:true,motionUsesDecision:true,
-    decision:{model:'Cloudflare/clef-flash',protocol:'systemone',service:'unreachable'},
-    grounding:{model:'eschatialabs/Deixis-4B',protocol:'openai',service:'unreachable'},
-    planner:{model:'Qwen/Qwen2.5-VL-32B-Instruct',protocol:'openai',service:'timeout'},
-    otherProfiles:['vllm-sr/d3-flash'],schedule:{parallel:8,limit:16,stagger:50,target:780}};
+fake.decisions={selected:null,active:null,clef:'off',expiresAt:0};
 window.historyActions=[];
+fake.windowActions=[];
+const nativeWindow=__TAURI__.window.getCurrentWindow()
+__TAURI__.window.getCurrentWindow=()=>({
+    ...nativeWindow,
+    hide:async()=>{if(fake.hideFails)throw Error('hide failed');fake.windowActions.push('hide')},
+    minimize:async()=>{fake.windowActions.push('minimize')},
+})
 __TAURI__.event={listen:(name,fn)=>{delta[name]=fn}};
 window.signal=payload=>delta['eclipse-tray']({payload});
 __TAURI__.core.invoke=async (k,args)=>{
@@ -29,7 +32,8 @@ __TAURI__.core.invoke=async (k,args)=>{
     if(k==='device_info')return {n1x:true,installed_bytes:128*gib,ram_bytes:54.5*gib,ram_used_bytes:32.7*gib,
       gpu_live:{load:72,temperature:66,sm_mhz:2100,pstate:0},
       gpu_segments:{dedicated_bytes:72*gib,dedicated_used_bytes:68.5*gib,shared_bytes:27.2*gib,shared_used_bytes:3.4*gib}};
-    if(k==='tray_update'||k==='load_power')return true;
+    if(k==='tray_update')return !fake.noTray;
+    if(k==='load_power')return true;
     if(k==='bar_menu'){fake.barMenu=args.options;return}
     if(k==='spark_preferences')return {position:.6,screen:'demo',pinned:true,transparency:25,compact:true,minimized:false,hidden:[]};
     if(k==='spark_operation'){
@@ -45,6 +49,9 @@ __TAURI__.core.invoke=async (k,args)=>{
       if(args.action==='prepare')demo.prepared={[args.variant]:true,'nemotron-decision':true};
       if(args.action==='gaming')demo.profile='gaming';
       if(args.action==='normal')demo.profile='normal';
+      if(['stop','gaming'].includes(args.action) && ['clef-flash','nemotron-decision'].includes(fake.decisions.selected)){
+        fake.decisions={selected:null,active:null,clef:'off',expiresAt:0,started:false,clefOwned:false}
+      }
       if(args.action==='stop')Object.assign(demo,{desired:'off',state:'off',ready:false,chat_ready:false,decision_ready:false,active:0});
       if(args.action==='toggle-display')demo.keep_display=!demo.keep_display;
       return structuredClone(demo);
@@ -52,6 +59,57 @@ __TAURI__.core.invoke=async (k,args)=>{
     return fallback(k,args);
 };
 """
+
+
+def check_close_to_tray(page):
+    window_close = page.locator("header button.close")
+    assert window_close.get_attribute("data-act") == "hide"
+    before = page.evaluate("[fake.decisions.active, fake.decisionActions?.length || 0]")
+    window_close.click()
+    page.wait_for_function("fake.windowActions.length === 1")
+    page.evaluate("fake.noTray = true")
+    window_close.click()
+    page.wait_for_function("fake.windowActions.length === 2")
+    page.evaluate("fake.noTray = false; fake.hideFails = true")
+    window_close.click()
+    page.wait_for_function("fake.windowActions.length === 3")
+    page.evaluate("fake.hideFails = false")
+    assert page.evaluate("fake.windowActions") == ["hide", "minimize", "minimize"]
+    assert not page.evaluate("calls.includes('quit')")
+    assert page.evaluate("[fake.decisions.active, fake.decisionActions?.length || 0]") == before
+
+
+def check_appearance(page, lang):
+    """Catch internal collisions even when the outer window has no overflow."""
+    selector = page.locator('.visibilityGroup input[data-pref="decisions"]')
+    assert selector.count() == 1
+    title = "Modellauswahl" if lang == "de-DE" else "Model selector"
+    assert selector.evaluate("el => el.labels[0].textContent.trim()") == title
+    assert "DISPLAY" not in page.locator("[name=monitor] option:checked").inner_text()
+    original = page.viewport_size
+    for width in (original["width"], 568):
+        page.set_viewport_size({"width": width, "height": original["height"]})
+        layout = page.evaluate("""() => {
+          const label = document.querySelector('.visibilityGroup .spCheck span')
+          const original = label.textContent
+          label.textContent = 'A'.repeat(80)
+          const issues = []
+          for (const group of document.querySelectorAll('.visibilityGroup')) {
+            const title = group.querySelector('strong')
+            const text = document.createRange()
+            text.selectNodeContents(title)
+            const rect = text.getBoundingClientRect()
+            const first = group.querySelector('input').getBoundingClientRect()
+            if (rect.right + 8 > first.left && rect.bottom + 4 > first.top)
+              issues.push('collision: ' + title.textContent)
+            for (const el of [group, title, ...group.querySelectorAll('label, label span')])
+              if (el.scrollWidth > el.clientWidth + 1) issues.push('overflow: ' + title.textContent)
+          }
+          label.textContent = original
+          return issues
+        }""")
+        assert not layout, (width, layout)
+    page.set_viewport_size(original)
 
 
 def smoke(lang, browser, directory, fresh=False):
@@ -121,45 +179,53 @@ def smoke(lang, browser, directory, fresh=False):
         assert page.evaluate("!JSON.stringify(fake.lib).includes('gpu_live')")
         snap("spark")
         fit()
-        assert page.locator(".spCard.isOn").count() == 2
-        assert page.locator(".skyCard .confirmed").count() == 0
-        assert "SkyUse" in page.locator(".spCard.c2 small").inner_text()
-        act("skyuse")
-        page.evaluate("delete fake.sky.motionUsesDecision;fake.sky.motionOnVision=true;fake.sky.decision.service='ready'")
-        act("sky-refresh")
-        page.wait_for_selector(".skyTag.confirmed")
-        assert ("BILD + TEXT" if lang=="de-DE" else "VISION + TEXT") in page.locator(".skyDetail").inner_text()
+        assert page.locator(".spCard.isOn").count() == 1
+        assert page.locator(".decisionRow").count() == 2
+        assert page.locator(".decisionRow.connected").count() == 0
+        assert page.locator('[data-act="skyuse"]').count()==0
+        act("decision-open", '[data-value="clef-flash"]')
+        page.wait_for_selector(".decisionPanel")
+        assert "System One" in page.locator(".decisionPanel").inner_text()
+        assert "SkyUse" in page.locator(".decisionPanel").inner_text()
+        assert page.locator('.decisionChoices button').count()==2
+        assert not page.evaluate("fake.decisionActions?.length")
         fit()
-        assert "780 ms" in page.locator(".skyDetail").inner_text()
-        assert "vllm-sr/d3-flash" in page.locator(".skyDetail").inner_text()
-        snap("skyuse")
-        page.evaluate("delete fake.sky.motionOnVision;fake.sky.motionUsesDecision=true;fake.sky.decision.service='unreachable'")
-        act("sky-refresh")
-        page.wait_for_selector(".skyTag.confirmed", state="detached")
+        act("decision-start")
+        page.wait_for_selector(".decisionSummary.connected")
+        assert page.evaluate("fake.decisionActions.at(-1).operation==='start' && fake.decisionActions.at(-1).id==='clef-flash'")
+        snap("decisions")
+        fit()
+        act("decision-open", '[data-value="nemotron-decision"]')
+        assert "Decide" in page.locator(".decisionPanel").inner_text()
+        assert "Clef Flash" in page.locator(".decisionSummary").inner_text()
+        act("decision-use")
+        page.locator("dialog button[value=cancel]").click()
+        assert page.evaluate("fake.decisions.active==='clef-flash'")
         act("overview")
         assert "KV 14%" in page.locator(".spHeroStats").inner_text()
         width = bar()
-        assert page.locator(".spSlot").count() == 3
-        assert page.locator(".skyChip").count() == 1
-        assert page.locator(".skyChip.confirmed").count() == 0
-        assert page.locator(".roleRail.decision strong").all_text_contents() == ["NVIDIA","Clef Flash"]
-        assert "SkyUse" in page.locator('.spSlot.c2 [data-act="sp-model"]').get_attribute("title")
+        assert page.locator(".spSlot").count() == 2
+        assert page.locator(".decisionChip.confirmed").count()==1
+        assert page.locator(".roleRail.decision strong").all_text_contents() == ["Clef Flash"]
+        assert "SkyUse" in page.locator(".decisionChip small").inner_text()
+        assert page.locator(".decisionChip small").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
         assert page.locator(".roleRail.chat strong").all_text_contents() == ["Qwen 4","Mistral 5 Nano"]
         assert page.locator("nav [data-act=skyuse]").count() == 0
         assert page.locator(".spSlot strong,.spSlot small").evaluate_all(
             "els=>els.every(e=>e.scrollWidth<=e.clientWidth+1)"
         )
+        assert not page.locator("#notice:visible").count()
         snap("spark-bar")
-        page.locator(".skyChip").click(button="right")
+        page.locator(".decisionChip").click(button="right")
         assert page.evaluate("fake.barMenu.transparency===25 && fake.barMenu.spark")
-        assert page.evaluate("fake.barMenu.items.some(([k,v])=>k==='skyuse' && v.includes('Clef'))")
+        assert page.evaluate("fake.barMenu.items.some(([k,v])=>k==='decisions')")
         page.evaluate("signal('fade:40')")
         page.wait_for_function("getComputedStyle(document.querySelector('#app')).opacity === '0.6'")
-        page.evaluate("signal('visible:skyuse')")
-        page.wait_for_selector(".skyChip",state="detached")
+        page.evaluate("signal('visible:decisions')")
+        page.wait_for_selector(".decisionChip",state="detached")
         assert page.evaluate("lastSize.passive && lastSize.bar")
-        page.evaluate("signal('visible:skyuse')")
-        page.wait_for_selector(".skyChip")
+        page.evaluate("signal('visible:decisions')")
+        page.wait_for_selector(".decisionChip")
         page.evaluate("signal('pinned')")
         assert page.evaluate("!lastSize.pinned && !lastSize.passive")
         page.evaluate("signal('pinned')")
@@ -169,9 +235,11 @@ def smoke(lang, browser, directory, fresh=False):
         assert page.evaluate("getComputedStyle(document.querySelector('#app')).opacity === '1'")
         snap("spark-appearance")
         fit()
+        check_close_to_tray(page)
+        check_appearance(page, lang)
         act("sp-minimal")
         assert bar() < width and page.locator(".spSlot").count() == 0
-        assert page.locator(".skyChip").count() == 0
+        assert page.locator(".decisionChip").count() == 0
         expand("appearance")
         act("sp-all")
         page.uncheck("[data-pref=compact]")
@@ -197,17 +265,17 @@ def smoke(lang, browser, directory, fresh=False):
         page.locator("dialog button[value=cancel]").click()
         act("overview")
         act("catalog")
-        assert page.locator(".catalogGroup.decision .catalogRow").count()==2
+        assert page.locator(".catalogGroup.decision .decisionRow").count()==2
         assert page.locator(".catalogGroup.chat .catalogRow").count()==2
         assert page.locator("#notice.error:visible").count() == 0
         fit()
         snap("catalog-local")
-        act("catalog-spark", '[data-value="nemotron-decision"]')
+        act("decision-open", '[data-value="nemotron-decision"]')
+        act("decision-options")
         page.wait_for_selector(".spDecision")
-        assert "SkyUse" in page.locator(".spDecision").inner_text()
+        assert "SkyUse" not in page.locator(".spDecision").inner_text()
         fit()
-        act("overview")
-        act("sp-play", '[data-value="nemotron-decision"]')
+        act("sp-trial")
         page.wait_for_selector("[data-trial=options]")
         page.fill("[data-trial=options]", "Moon\nSun")
         act("sp-send")
@@ -237,6 +305,20 @@ def smoke(lang, browser, directory, fresh=False):
         act("sp-stop")
         page.locator("dialog button[value=yes]").click()
         page.wait_for_selector(".spCard.isOn", state="detached")
+        assert page.evaluate("historyActions.filter(a=>a.action==='stop').length===1")
+        assert not page.locator(".decisionRow.connected").count()
+        assert page.locator("[data-act=sp-stop]").is_disabled()
+        # A separate, owned service still has a visible stop when chat is off.
+        page.evaluate("Object.assign(fake.decisions,{selected:null,active:null,clefOwned:true,clef:'ready'})")
+        act("decisions")
+        act("decision-refresh")
+        page.wait_for_selector(".decisionSummary:not(.connected)")
+        act("overview")
+        assert "Clef Flash" in page.locator(".spHero h2").inner_text()
+        assert page.locator("[data-act=sp-stop]").is_enabled()
+        act("sp-stop")
+        assert "Clef Flash" in page.locator("dialog").inner_text()
+        page.locator("dialog button[value=cancel]").click()
         assert page.evaluate("historyActions.filter(a=>a.action==='stop').length===1")
         assert not errors, errors
     except Exception:

@@ -14,7 +14,17 @@ Open **Updates** from the sidebar or the welcome screen. Eclipse checks for stab
 
 Changing to a nonautomatic policy cancels a pending automatic installation and discards the staged files. If an installer fails or is cancelled, Eclipse avoids a restart loop. Review the status and retry explicitly. A corrupt policy file disables background checks until a valid policy is selected.
 
-Updates affect the desktop application only. Eclipse leaves running model servers, containers, WSL files, model weights, SkyUse and CLI installations alone. Save edits and finish interactive setup before restarting. In-memory API keys expire on exit.
+An Eclipse package updates the desktop application only. Running model servers, containers, WSL files, model weights and client installations stay in place. On Windows, Eclipse 0.5.0 and later postpone a restart if SkyUse signals an active session or installation. A verified package stays staged for the next eligible launch or **Install & reopen**. During an app restart the [decision connection](decision-models.md) must pass a fresh check. Save edits and finish interactive setup before restarting. In-memory API keys expire on exit.
+
+## SkyUse on Windows
+
+Open **Updates → SkyUse** when the managed Windows client is installed. The tab shows the version on disk. **Check SkyUse** queries stable releases without installing. **Update SkyUse** asks for confirmation and invokes the client’s own updater, which checks the release again. Eclipse never installs SkyUse on a machine that lacks it. A missing or unrecognized managed inventory disables these controls.
+
+**Automatic SkyUse updates** controls the same preference as the SkyUse installer and CLI. Changing it affects both programs. An absent, disabled or malformed preference prevents automatic checks by Eclipse. You can keep Eclipse updates manual while SkyUse is automatic, or the reverse. To disable both background checks, select **Manual** for Eclipse and turn off **Automatic SkyUse updates**.
+
+In release builds the primary Eclipse process checks eligibility after 30 seconds and every minute thereafter, even with its window hidden. It respects the client’s shared 15-minute interval. Active control, observation, microphone and installation sessions defer the operation. SkyUse rechecks idleness before applying an update and owns the cross-process lock. A deferred attempt can retry on a subsequent idle check. A manual installation that had to wait can be retried from this tab.
+
+SkyUse verifies the stable package digest and GitHub build attestation. Install PowerShell 7 and GitHub CLI in their supported locations and configure GitHub CLI for attestation verification. Existing client processes can keep their loaded code until they reconnect. Eclipse does not restart clients or model services. Closing Eclipse leaves SkyUse’s own on-use checks available.
 
 ## Storage and verification
 

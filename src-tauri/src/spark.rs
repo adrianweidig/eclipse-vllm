@@ -28,7 +28,7 @@ fn script(req: &Value) -> Vec<u8> {
     format!("{code}'{}')\n", hex(req)).into_bytes()
 }
 
-fn standalone(p: &Profile, req: &Value) -> Result<Value> {
+pub(super) fn standalone(p: &Profile, req: &Value) -> Result<Value> {
     let seconds = match req["action"].as_str() {
         Some("prepare") => 14400,
         Some("start" | "normal") => 1250,
@@ -156,6 +156,9 @@ pub async fn spark_operation(
         return Err("unsupported".into());
     }
     let file = crate::data_dir(&app)?.join("profiles.json");
+    let manager = tauri::Manager::state::<crate::decision::Managed>(&app)
+        .inner()
+        .clone();
     crate::worker(move || {
         let data = Library::load(&file)?.ok_or("spark_profile")?;
         let p = data
@@ -164,6 +167,25 @@ pub async fn spark_operation(
             .find(|p| p.id == id)
             .ok_or("spark_profile")?;
         let req = request(p, &action, variant.as_deref(), settings, trial)?;
+        let _guard = if matches!(action.as_str(), "start" | "stop" | "gaming" | "normal") {
+            let mut state = manager.lock()?;
+            let paired = if action == "start" && req["settings"].is_null() {
+                let info = request(p, "probe", None, None, None)?;
+                let r = match p.spark_mode {
+                    Some(SparkMode::Supervisor) => supervisor::execute(&info, &|_| {})?,
+                    Some(SparkMode::Standalone) => standalone(p, &info)?,
+                    None => return Err("spark_profile".into()),
+                };
+                let v = variant.as_deref().ok_or("invalid")?;
+                r["model_options"][v]["with_decision"] == true
+            } else {
+                false
+            };
+            manager.before_spark(&mut state, p, &req, paired)?;
+            Some(state)
+        } else {
+            None
+        };
         let result = match p.spark_mode {
             Some(SparkMode::Supervisor) => supervisor::execute(&req, &|delta| {
                 let _ = window.emit("eclipse-delta", delta);

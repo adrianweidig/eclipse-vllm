@@ -143,8 +143,7 @@
 .editCard .note {
   line-height: 1.55;
 }
-.spDash,
-.spDash:has(.skyCard) {
+.spDash {
   gap: 10px;
 }
 .spDash .spHero {
@@ -166,8 +165,7 @@
 .spDash .spList {
   gap: 6px;
 }
-.spDash .spCard,
-.spDash .skyCard {
+.spDash .spCard {
   padding: 6px 12px;
   border-radius: 13px;
   min-height: 58px;
@@ -176,48 +174,74 @@
   color: var(--muted);
   font-weight: 450;
 }
-.spDash .skyCard {
-  background: #141e32;
-  border-color: #303f5d;
-  gap: 12px;
-}
-.spDash .skyCard:hover {
-  border-color: #706a9e;
-  background: #1b2440;
-}
-.spDash .skyGlyph {
-  width: 38px;
-  height: 38px;
-  color: #c6bbff;
-  background: #282646;
-  border-radius: 11px;
-}
 .spDash .spLive {
   white-space: nowrap;
-}
-.spDash .skyCard strong {
-  color: #eef3ff;
-  font-weight: 600;
 }
 .spForm .spRow.optional {
   row-gap: 11px;
 }
+.spForm {
+  container-type: inline-size;
+  min-width: 0;
+  gap: 18px;
+}
 .spForm .spCheck {
+  max-width: 100%;
+  min-height: 22px;
+}
+.spForm .spCheck > span {
+  min-width: 0;
   overflow-wrap: anywhere;
+  font: inherit;
+  color: inherit;
+}
+@media (forced-colors: none) {
+  .spForm .spCheck input[type='checkbox'] {
+    appearance: none;
+    display: grid;
+    place-content: center;
+    padding: 0;
+    border: 1px solid #667693;
+    border-radius: 5px;
+    background: var(--mid);
+    cursor: pointer;
+  }
+  .spForm .spCheck input:checked {
+    border-color: var(--hot);
+    background: var(--hot);
+  }
+  .spForm .spCheck input:checked::after {
+    content: '';
+    width: 7px;
+    height: 4px;
+    border: solid #32190e;
+    border-width: 0 0 2px 2px;
+    transform: translateY(-1px) rotate(-45deg);
+  }
 }
 .spPreview {
-  flex-wrap: nowrap;
-  overflow-x: auto;
+  flex-wrap: wrap;
+  max-height: 136px;
+  overflow: hidden auto;
 }
-.spPreview > span {
+.spPreview > span[title] {
   flex: 0 0 auto;
-  max-width: 180px !important;
+  max-width: min(180px, 100%);
 }
-.spPreview .grip {
-  min-width: auto;
+.spPreview .grip,
+.spPreview > svg {
+  flex: none;
 }
 .spForm .spRange input {
-  accent-color: #b4a1f4;
+  accent-color: var(--hot);
+  width: auto;
+}
+.spForm .spRange small {
+  white-space: nowrap;
+}
+.spForm .spRange output {
+  font-weight: 600;
+  color: var(--hot);
 }
 .strip,
 .spStrip {
@@ -346,6 +370,8 @@
 }
 .visibilityGroups {
   display: grid;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  column-gap: 22px;
   border: 1px solid var(--border);
   border-radius: 14px;
   padding: 0 15px;
@@ -354,24 +380,55 @@
 }
 .visibilityGroup {
   display: grid;
-  grid-template-columns: 104px 1fr;
-  gap: 9px;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  column-gap: inherit;
+  min-width: 0;
   align-items: start;
-  padding-block: 11px;
+  padding-block: 10px;
 }
 .visibilityGroup + .visibilityGroup {
   border-top: 1px solid #293650;
 }
 .visibilityGroup > div {
   display: flex;
+  min-width: 0;
   flex-flow: row wrap;
   column-gap: 23px;
   row-gap: 7px;
 }
 .visibilityGroup strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 22px;
   font-weight: 550;
   color: var(--blue);
   font-size: 13px;
+}
+@supports not (grid-template-columns: subgrid) {
+  .visibilityGroup {
+    grid-template-columns: minmax(0, 26%) minmax(0, 1fr);
+  }
+}
+@container (max-width: 470px) {
+  .visibilityGroups,
+  .visibilityGroup {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .visibilityGroup {
+    row-gap: 7px;
+  }
+  .spForm > .spRow,
+  .spForm > .spread {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+  }
+}
+@container (max-width: 350px) {
+  .spForm .spRange small {
+    display: none;
+  }
 }
 .modelTabs {
   display: flex;

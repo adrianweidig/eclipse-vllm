@@ -37,19 +37,16 @@ ssh -N -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o ForwardAgent=
 ## Choose a model card
 
 1. Select **Models → Connect model**. Choose a connection type or use the assistant. Each generic connection gets one card. The N1X profile has dedicated controls for its built-in model families.
-2. Select the card. Choose a reported ID, type a specific ID or follow the first model in the server's model list. **Other ID** means the server is available but the selected ID was absent. **Unchecked** means there is no recent status sample. A fixed ID and a short label only affect display. Service controls apply to the entire service, including its other models.
-3. Assign the role or keep automatic grouping. A role is a display preference. It does not configure a client such as SkyUse, change the server's inference protocol or establish support for images.
+2. Select the card. Choose a reported ID, type a specific ID or follow the first model in the server's model list. **Other ID** means the server is available but the selected ID was absent. **Unchecked** means there is no recent status sample. An exact ID is also required for sharing a decision model with clients. Service controls apply to the entire service, including its other models.
+3. Assign the role or keep automatic grouping. For a local decision model, configure its protocol and supported inputs separately. A role on its own is a display preference.
 4. Pin the card to check that connection across profiles. The active profile stays visible. Eclipse checks additional pinned connections approximately every 30 seconds while the bar is visible. A compact N1X bar shows up to two extra cards and a regular connection shows up to three. The count opens the rest. **Check all** contacts all configured hosts on demand.
 5. Right-click the bar or press **Shift+F10** to choose visible items, transparency, compact mode, display, centering and always on top. Open **Control bar** to fine-tune the percentage. Drag the logo to reposition the bar.
 
-## Optional SkyUse model matching
+## Share a decision model
 
-The Windows app can show a locally installed SkyUse profile. Standard vLLM connections work without SkyUse, an ASUS supervisor or a specific model family.
+Select **Decision model** for a local service, choose a fixed ID and select **Decide** or **System One**. Enable supported inputs, save the card and open **Decisions**. Select **Use** for a running model or **Start** for a managed one. Only the active, verified service is shared. The same picker handles NVIDIA, Clef and your own local endpoints.
 
-1. In **Models → Connect model**, add the local API and choose its exact served model ID. Use the same numeric loopback address and port as the configured SkyUse service. Eclipse accepts the API URL with or without a trailing `/v1`. A fixed selection avoids ambiguity on multi-model servers.
-2. With a matching local motion profile, the existing card shows **SkyUse motion**. The compatible ASUS supervisor has its own check for the original NVIDIA Decision binding. A different checkpoint or an unrelated server with the same model name does not inherit that association.
-3. If SkyUse explicitly shares a local System One service for images and motion, the configured model ID, API origin and protocol must match. **Vision + text** denotes images and structured motion descriptions. A matching API card retains its own controls and offers a **SkyUse** shortcut. The bar shows a single item when that card is visible.
-4. **Ready** depends on a successful service check. A configuration alone cannot change it. The optional integration never sends a motion request, loads weights or switches a client. To change the service used by SkyUse, use SkyUse itself.
+See [Decision models](decision-models.md) for the read-only contract, client authorization, switching behavior and N1X requirements. The optional profile works independently of any client.
 
 ## Start and stop existing services
 
@@ -99,4 +96,4 @@ Eclipse passes a setup brief in an isolated working folder. The brief includes t
 
 ## Local data and removal
 
-Settings use the application configuration directory for `io.github.adrianweidig.eclipse-vllm`, under the roaming application data folder on Windows, Application Support on macOS, or the XDG config directory on Linux. It contains `profiles.json`, the separate [update preference](updates.md) in `updates.json` if configured, a lock file and any setup briefs under `assistant/`. Treat it as private. Removing a profile never deletes weights. Closing or uninstalling the app leaves remote services running. Stop any managed containers first if you no longer need them. Remove the app and then, if desired, its own configuration directory.
+Settings use the application configuration directory for `io.github.adrianweidig.eclipse-vllm`, under the roaming application data folder on Windows, Application Support on macOS, or the XDG config directory on Linux. It contains `profiles.json`, an optional `decision-selection.json`, the separate [update preference](updates.md) in `updates.json` if configured, a lock file and any setup briefs under `assistant/`. The current client announcement uses the separate [app-local data directory](decision-models.md#read-only-client-contract). Keep both locations private. Removing a profile never deletes weights. Closing or uninstalling the app leaves remote services running. Stop any managed containers first if you no longer need them. Remove the app and then, if desired, its own configuration directory.

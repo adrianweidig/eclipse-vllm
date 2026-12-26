@@ -2,7 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { blankLibrary, blankProfile } from '../ui/state.mjs'
 import {
-  barSky,
   cardFor,
   catalog,
   describe,
@@ -16,8 +15,8 @@ import {
   toggleDisplay,
 } from '../ui/model-cards.mjs'
 import { D, M, defaults } from '../ui/spark.mjs'
-import { dashboard, editor, strip } from '../ui/spark-view.mjs'
-import { currentLinks, skyCard, skyName, skyState, skyView } from '../ui/skyuse.mjs'
+import { dashboard, editor, strip, access } from '../ui/spark-view.mjs'
+import { C, decisionChip, decisionView, records, localTarget, readOptions } from '../ui/decisions.mjs'
 const t = (en) => en
 const a = blankProfile('endpoint', 'east')
 const b = blankProfile('ssh', 'west')
@@ -55,8 +54,6 @@ test('Custom cards group by role and reject private paths as model IDs', () => {
   assert.equal(inferRole('example/qwen3-embedding-0.6b'), 'embedding')
   assert.equal(inferRole('example/unknown'), 'other')
   assert.equal(inferRole('Qwen/Qwen3-4B'), 'chat')
-  assert.equal(skyName({ decision: { model: null } }, t), 'Vision model')
-  assert.equal(skyState({ source: 'external', decision: { service: 'external' } }, t), 'External')
 })
 test('A profile without Decision and a clean engine exit do not look like a model error', () => {
   const report = {
@@ -76,19 +73,12 @@ test('A profile without Decision and a clean engine exit do not look like a mode
   )
   assert.equal(localState({ ...report, state: 'ready', decision_ready: true }, D, t), 'Paired')
 })
-test('A SkyUse motion binding annotates one supervisor card without asserting readiness', () => {
+function localCtx(decisions = {}) {
   const p = { ...blankProfile('spark', 'local'), sparkMode: 'supervisor' }
-  const r = { state: 'stopped', desired: 'off', decision_ready: false, variant: M }
-  const sky = {
-    motionUsesDecision: true,
-    enabled: true,
-    onDemand: true,
-    decision: { model: 'Cloudflare/clef-flash', service: 'timeout', protocol: 'systemone' },
-  }
-  const ctx = {
+  const r = { state: 'off', desired: 'off', decision_ready: false, variant: M }
+  return {
     p,
     r,
-    sky,
     report: r,
     t,
     v: D,
@@ -96,69 +86,165 @@ test('A SkyUse motion binding annotates one supervisor card without asserting re
     device: {},
     mark: '',
     button: () => '',
+    decisions,
     lib: { ...blankLibrary('en'), profiles: [p], active: p.id },
     serviceReports: new Map(),
   }
+}
+test('Both N1X choices use one class, common actions and one bar selector', () => {
+  const ctx = localCtx({ clef: 'off' })
   const list = catalog(ctx)
-  assert.equal(list.match(/<strong>NVIDIA Decision<\/strong>/g)?.length, 1)
-  assert.match(list, /Text ranking · SkyUse motion.*Stopped.*Clef Flash.*On demand/s)
-  assert.doesNotMatch(list, /catalogRow verified|>Ready</)
-  assert.match(strip(ctx), /NVIDIA Decision · Stopped · SkyUse motion profile configured/)
-  assert.match(dashboard(ctx), /Text ranking · SkyUse motion/)
-  assert.match(editor(ctx), /motion data through this same service/)
-  sky.decision.service = 'ready'
-  assert.match(strip(ctx), /NVIDIA Decision · Stopped/)
-  sky.decision.service = 'timeout'
-  Object.assign(r, { state: 'ready', desired: 'on', ready: true, decision_ready: true })
-  assert.match(catalog(ctx), /SkyUse motion.*Paired.*Clef Flash.*On demand/s)
-  assert.match(strip({ ...ctx, t: (_, de) => de }), /Parallel · SkyUse-Bewegungsprofil eingerichtet/)
-  p.sparkMode = 'standalone'
-  assert.doesNotMatch(catalog(ctx) + strip(ctx) + editor(ctx), /motion/i)
-  p.sparkMode = 'supervisor'
-  delete sky.motionUsesDecision
-  assert.doesNotMatch(catalog(ctx) + strip(ctx) + editor(ctx), /motion/i)
-})
-test('A shared local model has one card for vision and motion with independent readiness', () => {
-  const p = { ...a, url: 'http://127.0.0.1:8801/v1' }
-  const base = { ...lib, profiles: [p] }
-  const track = { ...cardFor(base, p.id), model: 'lab/choice' }
-  const library = setCard(base, track)
-  const sky = {
-    motionOnVision: true,
-    motionProfiles: [p.id],
-    source: 'managed',
-    enabled: true,
-    onDemand: true,
-    schedule: { parallel: 4, limit: 16, stagger: 100, target: 650 },
-    decision: { model: null, protocol: 'systemone', service: 'timeout' },
-  }
-  const report = { state: 'ready', models: ['lab/other'] }
-  const ctx = { t, lib: library, report, sky, button: (key) => key, serviceReports: new Map() }
-  assert.equal(barSky(library, sky), null)
-  assert.equal(describe(library, p, report, t, sky).role, 'vision')
-  assert.equal(describe(library, p, report, t, sky).confirmed, false)
-  assert.match(catalog(ctx), /0 \/ 1 ready.*SkyUse \(vision \+ text\).*Other ID/s)
-  assert.match(skyCard(sky, t), /Vision \+ text.*On demand/s)
-  assert.match(skyView(sky, t, ctx.button), /text describing motion/)
-  report.models = ['lab/choice']
-  const result = catalog(ctx)
-  assert.equal(result.match(/class="catalogRow /g)?.length, 1)
-  assert.match(result, /1 \/ 1 ready/)
-  assert.equal(describe(setCard(base, { ...track, role: 'chat' }), p, report, t, sky).role, 'chat')
-  const stale = currentLinks(sky, library, setCard(base, { ...track, model: 'lab/other' }))
-  assert.deepEqual(stale.motionProfiles, [])
-  assert.equal(barSky(library, stale), stale)
-  const changed = { ...library, profiles: [{ ...p, url: 'http://127.0.0.1:8802' }] }
-  assert.deepEqual(currentLinks(sky, library, changed).motionProfiles, [])
-  assert.equal(barSky({ ...library, active: 'west', profiles: [p, b] }, sky), sky)
-  assert.equal(
-    barSky(setCard({ ...library, active: 'west', profiles: [p, b] }, { ...track, pinned: true }), sky),
-    null,
+  assert.equal(list.match(/class="catalogGroup decision"/g)?.length, 1)
+  assert.equal(list.match(/class="decisionRow /g)?.length, 2)
+  assert.equal(list.match(/data-act="decision-start"/g)?.length, 2)
+  assert.match(list, /0 \/ 2 ready.*NVIDIA Nemotron Decision.*Clef Flash/s)
+  assert.doesNotMatch(list, /data-act="skyuse"|>SkyUse</)
+  assert.equal(strip(ctx).match(/class="linkedSlot decisionChip/g)?.length, 1)
+  assert.match(dashboard(ctx), /Decision models.*NVIDIA Nemotron Decision.*Clef Flash/s)
+  assert.doesNotMatch(editor(ctx), /SkyUse|Cloudflare/)
+  assert.match(
+    decisionView(ctx, C),
+    /Text · Image · Motion facts.*SkyUse · Image \+ motion.*System One.*\/v1\/systemone/s,
   )
-  const separate = { ...sky, motionOnVision: false }
-  assert.equal(describe(library, p, report, t, separate).role, 'decision')
-  assert.equal(barSky(library, separate), separate)
-  assert.doesNotMatch(skyCard(separate, t), /Vision \+ text/)
+  assert.match(decisionView(ctx, D), /Text · Motion facts.*SkyUse · Motion.*\/v1\/decide/s)
+  assert.doesNotMatch(decisionView(ctx, D), /SkyUse · Image/)
+  assert.equal(decisionChip({ ...ctx, lib: toggleDisplay(ctx.lib, 'visible:decisions') }), '')
+})
+test('An unchecked N1X host is neither off nor ready and the only available choice opens by default', () => {
+  const ctx = localCtx({ clef: 'ready' })
+  ctx.lib = { ...ctx.lib, active: a.id, profiles: [...ctx.lib.profiles, a] }
+  const states = () => records(ctx).map((m) => m.phase)
+  assert.deepEqual(states(), ['unknown', 'ready'])
+  assert.match(decisionView(ctx), /<h3>Clef Flash<\/h3>/)
+  ctx.serviceReports.set(ctx.p.id, { state: 'ready', error: 'host', decision_ready: true })
+  assert.deepEqual(states(), ['unknown', 'ready'])
+  ctx.serviceReports.set(ctx.p.id, {
+    state: 'ready',
+    desired: 'off',
+    ready: true,
+    decision_ready: true,
+    variant: D,
+  })
+  assert.deepEqual(states(), ['unknown', 'ready'])
+  ctx.serviceReports.set(ctx.p.id, { state: 'failed', variant: D })
+  assert.deepEqual(states(), ['failed', 'ready'])
+})
+test('Readiness alone never publishes a client binding and expired leases do not appear connected', () => {
+  const d = { clef: 'ready', selected: C, active: null, expiresAt: 0 }
+  const ctx = localCtx(d)
+  Object.assign(ctx.r, { state: 'ready', desired: 'on', ready: true, decision_ready: true, variant: D })
+  assert.equal(records(ctx).filter((m) => m.ready).length, 2)
+  assert.ok(!records(ctx).some((m) => m.active))
+  assert.doesNotMatch(decisionChip(ctx), /confirmed/)
+  d.active = C
+  d.expiresAt = Math.floor(Date.now() / 1000) + 45
+  assert.deepEqual(
+    records(ctx)
+      .filter((m) => m.active)
+      .map((m) => m.id),
+    [C],
+  )
+  assert.match(decisionChip(ctx), /confirmed.*Clef Flash.*Ready · SkyUse \+ API/s)
+  assert.match(decisionView(ctx, D), /decisionSummary connected.*Clef Flash.*NVIDIA Nemotron Decision/s)
+  d.expiresAt -= 60
+  assert.doesNotMatch(decisionChip(ctx), /confirmed/)
+  d.expiresAt += 60
+  d.selected = D
+  assert.ok(!records(ctx).some((m) => m.active))
+  d.active = D
+  assert.match(decisionChip(ctx), /NVIDIA Nemotron Decision · Text · Motion facts/)
+  d.active = null
+  d.starting = true
+  assert.match(decisionChip(ctx), /Loading/)
+})
+test('The global N1X stop includes an owned Clef-only runtime, with or without a lease', () => {
+  const ctx = localCtx({
+    active: C,
+    selected: C,
+    started: true,
+    clef: 'ready',
+    expiresAt: Math.floor(Date.now() / 1000) + 45,
+  })
+  assert.match(dashboard(ctx), /spState ok.*Ready.*<h2>Clef Flash<\/h2>/s)
+  assert.doesNotMatch(strip(ctx), /data-act="sp-stop"[^>]*disabled/)
+  ctx.decisions = { clefOwned: true, clef: 'ready' }
+  assert.match(dashboard(ctx), /spState ok.*Ready.*<h2>Clef Flash<\/h2>/s)
+  assert.doesNotMatch(strip(ctx), /data-act="sp-stop"[^>]*disabled/)
+  ctx.decisions = { clef: 'ready' }
+  assert.doesNotMatch(decisionView(ctx, C), /data-act="decision-stop"/)
+  assert.match(strip(ctx), /data-act="sp-stop"[^>]*disabled/)
+})
+test('The same loopback model saved as an API does not duplicate the built-in card or pin', () => {
+  const ctx = localCtx({ clef: 'off' })
+  const p = { ...a, url: 'http://127.0.0.1:8101/v1' }
+  ctx.lib = setCard(
+    { ...ctx.lib, profiles: [...ctx.lib.profiles, p] },
+    { profile: p.id, model: 'Cloudflare/clef-flash', role: 'vision', alias: 'Example', pinned: true },
+  )
+  assert.match(catalog(ctx), /0 \/ 2 ready/)
+  assert.equal(pinLayout(ctx.lib).shown.length, 0)
+  p.url = 'http://127.0.0.1:8102/v1'
+  assert.match(catalog(ctx), /0 \/ 3 ready/)
+  assert.equal(pinLayout(ctx.lib).shown.length, 1)
+})
+test('A custom local API supplies its own protocol and inputs without requiring an N1X', () => {
+  const p = { ...a, url: 'http://127.0.0.1:9311/v1' }
+  const card = {
+    ...cardFor(lib, p.id),
+    role: 'decision',
+    model: 'lab/picker',
+    alias: 'Pick <one>',
+    decision: { protocol: 'systemone', image: true, motion: false, authenticated: true },
+  }
+  const library = setCard({ ...lib, profiles: [p] }, card)
+  const ctx = {
+    t,
+    lib: library,
+    button: () => '',
+    serviceReports: new Map(),
+    report: { state: 'ready', models: ['lab/other'] },
+  }
+  const [record] = records(ctx)
+  const apiView = access({
+    ...localCtx(),
+    lib: { ...library, profiles: [...library.profiles, localCtx().p] },
+    decisions: { active: p.id, selected: p.id, expiresAt: Math.floor(Date.now() / 1000) + 45 },
+  })
+  assert.doesNotMatch(apiView, /Pick <one>/)
+  assert.match(apiView, /Pick &lt;one&gt;/)
+  assert.equal(record.phase, 'other')
+  assert.equal(record.control, false)
+  assert.equal(record.origin, 'http://127.0.0.1:9311')
+  assert.equal(record.inputs, 'Text · Image')
+  assert.match(decisionView(ctx), /Pick &lt;one&gt;.*SKYUSE_TRUSTED_DECISION.*9311\|lab\/picker\|systemone/s)
+  assert.doesNotMatch(decisionView(ctx), /NVIDIA|Clef|decision-start|<one>|decision-stop/)
+  ctx.report.models.push('lab/picker')
+  assert.match(catalog(ctx), /1 \/ 1 ready.*decision-use/s)
+  assert.equal(catalog(ctx).match(/data-model=/g)?.length, 1)
+  for (const url of [
+    'http://localhost:9000',
+    'http://127.0.0.1:999',
+    'http://127.0.0.1:9100/x',
+    'https://example.test/',
+    'http://127.0.0.1:8110?key=abc',
+    'http://127.0.0.1:06543',
+  ])
+    assert.equal(localTarget(library, { ...p, url }, card), '')
+  assert.equal(localTarget(library, { ...p, kind: 'ssh' }, card), '')
+  assert.equal(localTarget(library, p, { ...card, model: '' }), '')
+  assert.equal(localTarget(library, p, { ...card, decision: undefined }), '')
+  assert.equal(localTarget(localCtx().lib, { ...p, url: 'http://127.0.0.1:8101' }, card), '')
+  const form = new Map([
+    ['role', 'decision'],
+    ['decisionProtocol', 'decide'],
+    ['decisionImage', 'on'],
+    ['decisionMotion', 'on'],
+  ])
+  assert.deepEqual(readOptions(form), {
+    decision: { protocol: 'decide', image: false, motion: true, authenticated: false },
+  })
+  form.set('role', 'chat')
+  assert.deepEqual(readOptions(form), {})
 })
 test('Ordinary vLLM profiles require neither an N1X machine nor an installed companion', () => {
   for (const kind of ['endpoint', 'ssh', 'wsl', 'linux']) {
@@ -182,7 +268,7 @@ test('Ordinary vLLM profiles require neither an N1X machine nor an installed com
     const html = catalog(ctx)
     assert.match(html, /Decision.*1 \/ 1 ready.*Atlas/s)
     assert.doesNotMatch(html, /Qwen|Mistral|NVIDIA|Clef|SkyUse|ASUS|motion|N1X/i)
-    assert.equal(barSky(library, null), null)
+    assert.equal(decisionChip(ctx), '')
   }
 })
 test('Display actions toggle only saved display preferences', () => {

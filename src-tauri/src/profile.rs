@@ -35,7 +35,7 @@ pub struct SparkBar {
 impl SparkBar {
     fn valid(&self) -> bool {
         self.transparency <= 75
-            && self.hidden.len() <= 7
+            && self.hidden.len() <= 8
             && self.hidden.iter().all(|key| {
                 matches!(
                     key.as_str(),
@@ -46,6 +46,7 @@ impl SparkBar {
                         | "shared"
                         | "ram"
                         | "skyuse"
+                        | "decisions"
                 )
             })
     }
@@ -77,8 +78,24 @@ pub struct Profile {
     pub kv: String,
 }
 
-/// Presentation only. Never pass these preferences to a host, AI assistant
-/// or launcher. A selected model ID restricts the readiness indicator.
+/// A fixed model may additionally opt in to a local decision protocol.
+/// These fields never reach a host, AI assistant or launcher.
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum DecisionProtocol {
+    Decide,
+    SystemOne,
+}
+
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct DecisionOptions {
+    pub protocol: DecisionProtocol,
+    pub image: bool,
+    pub motion: bool,
+    pub authenticated: bool,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Card {
@@ -87,6 +104,8 @@ pub struct Card {
     alias: String,
     model: String,
     pinned: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    decision: Option<DecisionOptions>,
 }
 
 impl Card {
@@ -103,6 +122,11 @@ impl Card {
                 c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
             })
             && (self.model.is_empty() || atom(&self.model, 128) || model_id(&self.model))
+            && self.decision.as_ref().is_none_or(|d| {
+                !self.model.is_empty()
+                    && matches!(self.role.as_str(), "vision" | "decision")
+                    && (!d.image || d.protocol == DecisionProtocol::SystemOne)
+            })
     }
 }
 
@@ -259,16 +283,15 @@ impl Profile {
 }
 
 impl Library {
-    /// Only an explicit selection can identify a particular model on a shared API.
-    #[cfg(any(windows, test))]
-    pub(super) fn selected_model(&self, id: &str) -> Option<&str> {
-        self.cards
+    pub(super) fn decision_options(&self, id: &str) -> Option<(&str, &DecisionOptions)> {
+        let card = self
+            .cards
             .iter()
-            .find(|c| c.profile == id && !c.model.is_empty())
-            .map(|c| c.model.as_str())
+            .find(|c| c.profile == id && !c.model.is_empty())?;
+        Some((&card.model, card.decision.as_ref()?))
     }
 
-    fn validate(&self) -> Result<()> {
+    pub(super) fn validate(&self) -> Result<()> {
         if !self.spark_bar.valid()
             || self
                 .profiles

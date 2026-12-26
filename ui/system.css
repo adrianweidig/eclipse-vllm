@@ -65,8 +65,7 @@ nav button {
 .discoverHeader,
 .agentBadge,
 .connectionWait,
-.connectionResult,
-.skyCard {
+.connectionResult {
   display: flex;
   align-items: center;
   gap: 14px;
@@ -84,8 +83,7 @@ nav button {
   margin-top: 4px;
   font-size: 26px;
 }
-.discoverPage p,
-.skyDetail p {
+.discoverPage p {
   margin: 0;
   color: var(--muted);
   font-size: 13px;
@@ -150,7 +148,6 @@ nav button {
   flex-shrink: 0;
 }
 .connectionResult > span,
-.skyCard > span:nth-child(2),
 .updateModes > button > span:last-child {
   min-width: 0;
   display: grid;
@@ -159,7 +156,6 @@ nav button {
 }
 .connectionResult small,
 .updateModes small,
-.skyCard small,
 .roleList small,
 .sysGrid small {
   color: var(--muted);
@@ -182,11 +178,72 @@ nav button {
 .sysError {
   color: var(--red);
 }
-.updatesPage,
-.skyDetail {
+.updatesPage {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+.updatesPage.withChannels {
+  gap: 12px;
+}
+.updateChannels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: #101a2d;
+}
+.updateChannels button {
+  min-width: 0;
+  background: transparent;
+  color: var(--muted);
+  border-color: transparent;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.updateChannels button[aria-pressed='true'],
+.clientPolicy button[aria-checked='true'] {
+  color: #e4ecff;
+  background: #223553;
+  border-color: #435b80;
+}
+.updateChannels .newRelease::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--hot);
+}
+.withChannels .spHero {
+  padding: 14px 20px;
+}
+.withChannels .updateModes button {
+  min-height: 60px;
+  padding: 9px 16px;
+}
+.clientPolicy {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: #101a2d;
+}
+.clientPolicy > div {
+  flex: 1 1 300px;
+}
+.clientPolicy button {
+  min-width: 78px;
+}
+.clientPolicy p {
+  margin: 6px 0 0;
+  line-height: 1.5;
+  color: var(--muted);
+  font-size: 13px;
 }
 .updateModes button {
   width: 100%;
@@ -210,59 +267,6 @@ nav button {
 .packageRow {
   gap: 12px;
   color: var(--green);
-}
-.skyCard {
-  justify-content: flex-start;
-  padding: 9px 16px;
-  gap: 13px;
-  background: linear-gradient(110deg, #1f2140, #131c2f);
-  border: 1px solid #353d5d;
-  min-height: 61px;
-  border-radius: 13px;
-}
-.skyCard > span:nth-child(2) {
-  gap: 1px;
-}
-.skyCard > svg {
-  color: var(--muted);
-}
-.skyGlyph {
-  display: grid;
-  place-items: center;
-  color: #d2bfff;
-  height: 32px;
-  width: 32px;
-}
-.skyTag {
-  color: #c8b7fa;
-  font-weight: 600;
-  margin-left: auto;
-  font-size: 12px;
-  border-radius: 12px;
-  background: #8577bd20;
-  padding: 4px 10px;
-}
-.skyTag.confirmed {
-  color: var(--green);
-  background: #1b614f47;
-}
-.spDash:has(.skyCard) {
-  gap: 12px;
-}
-.skyDetail {
-  gap: 10px;
-}
-.skyDetail .spHero {
-  background-color: #1a2039;
-  padding: 14px 18px;
-}
-.skyDetail .note {
-  padding-block: 8px;
-}
-.skyDetail .spHero h2 {
-  font-size: 24px;
-  margin: 9px 0 3px;
-  overflow-wrap: anywhere;
 }
 .sysGrid {
   display: grid;

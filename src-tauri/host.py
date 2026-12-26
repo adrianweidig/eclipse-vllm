@@ -323,10 +323,11 @@ def container_info(name):
         "container",
         "inspect",
         "--format",
-        # A Spark runtime owns its chat/Decision pair and manual-off state.
-        # Never offer either worker as a separate generic power switch.
+        # Spark and the decision manager each own their workers. Do not
+        # expose another power switch through the generic Docker inventory.
         '{{.Id}} {{.Name}} {{.Config.Image}} {{.State.Status}} {{.HostConfig.AutoRemove}}'
         '{{with .Config.Labels}}{{if or (index . "io.github.adrianweidig.eclipse-vllm.spark") '
+        '(index . "io.github.adrianweidig.eclipse-vllm.decision") '
         '(index . "local.asus-qwen4.owner")}} paired{{end}}{{end}}',
         name,
     )

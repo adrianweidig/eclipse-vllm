@@ -2,11 +2,12 @@
 
 mod api;
 mod assistant;
+mod companion;
+mod decision;
 mod desktop;
 mod discovery;
 mod host;
 mod profile;
-mod skyuse;
 mod spark;
 mod supervisor;
 mod updates;
@@ -52,6 +53,10 @@ fn read_library(app: AppHandle) -> Result<Value> {
 
 #[tauri::command]
 fn save_library(app: AppHandle, library: Library) -> Result<()> {
+    library.validate()?;
+    let manager = app.state::<decision::Managed>();
+    let mut state = manager.lock()?;
+    manager.before_save(&mut state, &library)?;
     library.save(&data_dir(&app)?.join("profiles.json"))
 }
 
@@ -61,8 +66,13 @@ async fn targets() -> Result<Value> {
 }
 
 #[tauri::command]
-async fn operate(profile: Profile, action: String, token: String) -> Result<Value> {
+async fn operate(app: AppHandle, profile: Profile, action: String, token: String) -> Result<Value> {
     profile.validate()?;
+    if matches!(action.as_str(), "stop" | "restart" | "start") {
+        let manager = app.state::<decision::Managed>();
+        let mut state = manager.lock()?;
+        manager.before_change(&mut state, &profile.id)?;
+    }
     worker(move || match profile.kind {
         Kind::Endpoint if matches!(action.as_str(), "discover" | "probe") => {
             let result = api::probe(&profile.url, &token);
@@ -134,15 +144,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .on_menu_event(|app, event| desktop::handle_menu(app, event.id().as_ref()))
-        .on_window_event(|window, event| {
-            // A tray icon can outlive a closed webview. Release the instance
-            // lock as well when the OS closes the only desktop window.
-            if window.label() == "main"
-                && matches!(event, tauri::WindowEvent::CloseRequested { .. })
-            {
-                window.app_handle().exit(0);
-            }
-        })
+        .on_window_event(desktop::window_event)
         .setup(|app| {
             let root = app.path().app_config_dir()?;
             std::fs::create_dir_all(&root)?;
@@ -175,6 +177,8 @@ fn main() {
                 }
                 Err(std::fs::TryLockError::Error(err)) => return Err(err.into()),
             }
+            decision::install(app)?;
+            companion::watch();
             if desktop::tray(app).is_err() {
                 eprintln!("Tray unavailable. Use the main window.");
             }
@@ -194,8 +198,9 @@ fn main() {
             desktop::layout,
             desktop::screens,
             desktop::device_info,
-            skyuse::skyuse_status,
+            decision::decision_operation,
             updates::app_update,
+            companion::companion_update,
             desktop::tray_update,
             desktop::bar_menu,
             desktop::load_power,
@@ -203,6 +208,11 @@ fn main() {
             spark::spark_operation,
             quit
         ])
-        .run(context)
-        .expect("desktop runtime");
+        .build(context)
+        .expect("desktop runtime")
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                decision::close(app);
+            }
+        });
 }

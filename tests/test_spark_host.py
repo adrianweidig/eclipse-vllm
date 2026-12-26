@@ -229,6 +229,30 @@ class Lifecycle(unittest.TestCase):
         self.assertFalse(self.docker.removed)
 
 
+class DecisionReadiness(unittest.TestCase):
+    def test_authenticated_health_checks_exact_model_and_checkpoint(self):
+        value = {
+            "model": DECISION,
+            "checkpoint": decision_service.CHECKPOINT,
+            "revision": decision_service.REVISION,
+            "precision": "nvfp4",
+            "state": "ready",
+            "max_input_tokens": decision_service.MAX_INPUT_TOKENS,
+        }
+        for change, expected in (
+            ({}, "ready"),
+            ({"state": "starting"}, "starting"),
+            ({"checkpoint": "another"}, "failed"),
+            ({"model": "another"}, "failed"),
+            ({"revision": "another"}, "failed"),
+        ):
+            with self.subTest(change=change):
+                stream = io.BytesIO(json.dumps({**value, **change}).encode())
+                with patch.object(client, "request", return_value=nullcontext(stream)) as call:
+                    self.assertEqual(client.health(8002, "fixture", DECISION, 8192), expected)
+                    call.assert_called_once_with(8002, "/health", "fixture")
+
+
 class Adapters(unittest.IsolatedAsyncioTestCase):
     async def test_decision_warms_without_a_desktop_and_websockets_stay_closed(self):
         with patch.dict(sys.modules, {"decision_service": decision_service}):

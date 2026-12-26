@@ -13,6 +13,7 @@ def check(lang, browser, directory):
     page.add_init_script(
         MOCK + """
         fake.flags = {target:'assisted',assistant:'codex'};
+        fake.client = {managed:true,current:'4.4.0',auto:true,status:'current'};
         fake.reply=null;
         const previous=__TAURI__.core.invoke
         fake.probes=[]
@@ -84,17 +85,46 @@ def check(lang, browser, directory):
         assert page.evaluate("fake.lib.profiles.length") == 2
         before = page.evaluate("JSON.stringify(fake.lib)")
         act("updates")
+        page.wait_for_selector("[data-act=select-updater][data-value=skyuse]")
         fit()
         if directory:
             page.wait_for_selector("#notice", state="hidden", timeout=5000)
         snap("updates")
         act("update-check")
         page.wait_for_selector("[data-act=update-apply]")
+        fit()
         act("update-apply")
         page.locator("dialog button[value=cancel]").click()
         assert "apply" not in page.evaluate("fake.updates")
         page.locator("[data-act=update-policy][data-value=manual]").click()
         assert page.evaluate("fake.mode") == "manual"
+        def channel(value):
+            page.locator(f"[data-act=select-updater][data-value={value}]").click()
+        channel("skyuse")
+        assert page.locator('[role=switch]').get_attribute("aria-checked") == "true"
+        fit()
+        snap("skyuse-updates")
+        act("companion-disable")
+        assert not page.evaluate("fake.client.auto")
+        act("companion-enable")
+        assert page.evaluate("fake.client.auto")
+        page.evaluate("fake.client.blocked=true")
+        act("companion-check")
+        assert page.locator("[data-act=companion-apply]").is_disabled()
+        assert "apply" not in page.evaluate("fake.clientOps")
+        fit()
+        page.evaluate("fake.client.blocked=false")
+        channel("eclipse")
+        channel("skyuse")
+        act("companion-apply")
+        page.locator("dialog button[value=cancel]").click()
+        assert "apply" not in page.evaluate("fake.clientOps")
+        act("companion-apply")
+        page.locator("dialog button[value=yes]").click()
+        page.wait_for_selector('.spHero:has-text("4.5.0")')
+        assert page.evaluate("fake.clientOps.filter(x=>x==='apply').length") == 1
+        assert page.evaluate("fake.mode") == "manual"
+        assert "apply" not in page.evaluate("fake.updates")
         assert page.evaluate("JSON.stringify(fake.lib)") == before
         act("add")
         act("assisted")
@@ -118,9 +148,12 @@ def check(lang, browser, directory):
         page.select_option("#cardForm [name=model]",":manual")
         page.fill("#cardForm [name=customId]","lab/private-alias")
         assert page.locator("#cardForm [name=customId]").is_visible()
-        page.select_option("#cardForm [name=role]","vision")
+        page.select_option("#cardForm [name=role]","decision")
         page.select_option("#cardForm [name=model]","lab/vision-v2")
         assert page.locator("#cardForm [name=customId]").is_hidden()
+        assert page.locator("[data-local-help]").is_visible()
+        assert "N1X" not in page.locator("#cardForm").inner_text()
+        assert page.locator("[name=decisionProtocol]").is_disabled()
         page.fill("#cardForm [name=alias]","Atlas Vision")
         page.check("#cardForm [name=pinned]")
         fit()
@@ -155,6 +188,77 @@ def check(lang, browser, directory):
         act("selectModel")
         assert page.input_value("#cardForm [name=model]")=="lab/router"
         assert page.evaluate("fake.lib.cards[0].model==='lab/vision-v2'")
+        # A plain local API is independent of the N1X and needs no running client.
+        act("catalog")
+        act("add")
+        page.locator("[data-value=endpoint]").click()
+        act("continue")
+        page.check("input[name=controller][value=api]")
+        page.fill("[name=url]", "http://127.0.0.1:9411/v1")
+        page.evaluate("fake.served=['lab/selector']")
+        act("save")
+        page.wait_for_selector(".modelStatus .pill.good")
+        act("selectModel")
+        page.select_option("#cardForm [name=model]", "lab/selector")
+        page.select_option("#cardForm [name=role]", "decision")
+        page.fill("#cardForm [name=alias]", "Atlas")
+        page.select_option("[name=decisionProtocol]","systemone")
+        page.check("[name=decisionImage]")
+        page.check("[name=decisionMotion]")
+        assert page.locator("[name=pinned]").is_hidden()
+        page.select_option("[name=decisionProtocol]","decide")
+        assert page.locator("[name=decisionImage]").is_disabled()
+        assert not page.is_checked("[name=decisionImage]")
+        page.select_option("[name=decisionProtocol]","systemone")
+        page.check("[name=decisionImage]")
+        fit()
+        snap("decision-settings")
+        page.check("[name=decisionAuth]")
+        page.locator("#cardForm button[type=submit]").click()
+        page.wait_for_selector(".catalogGroup.decision .decisionRow")
+        assert page.locator(".decisionRow").count()==1
+        assert page.evaluate("""fake.lib.cards.some(c=>c.model==='lab/selector'
+            && c.decision?.protocol==='systemone' && c.decision.image && c.decision.motion)""")
+        act("decision-open")
+        assert page.locator(".decisionChoices button").count()==1
+        assert page.locator(".decisionPanel").get_by_text("Atlas",exact=True).count()==1
+        assert "SkyUse" in page.locator(".decisionPanel").inner_text()
+        assert "SKYUSE_TRUSTED_DECISION" in page.locator(".decisionPanel").inner_text()
+        assert page.locator(".decisionPanel code").inner_text()=="http://127.0.0.1:9411|lab/selector|systemone"
+        assert not page.locator("[data-act=decision-start],[data-act=decision-stop]").count()
+        assert not page.evaluate("fake.decisionActions?.length")
+        act("decision-use")
+        page.wait_for_selector(".decisionSummary.connected")
+        assert page.evaluate("fake.decisionActions[0].operation==='use' && fake.decisionActions[0].id===fake.lib.active")
+        fit()
+        act("bar")
+        page.set_viewport_size({"width":page.evaluate("lastSize.width"),"height":56})
+        page.wait_for_selector(".decisionChip.confirmed")
+        assert page.locator(".decisionChip").count()==1
+        assert not page.locator(".focusModel").count()
+        assert not page.locator(".strip [data-act=start],.strip [data-act=stop],.strip [data-act=discover]").count()
+        assert page.locator(".strip [data-act=overview]").count()==1
+        assert not page.locator("#notice:visible").count()
+        fit(".strip")
+        page.set_viewport_size({"width":950,"height":738})
+        act("decisions")
+        act("decision-disconnect")
+        page.locator("dialog button[value=yes]").click()
+        page.wait_for_selector(".decisionSummary.connected",state="detached")
+        assert page.evaluate("fake.decisionActions.at(-1).operation==='disconnect' && !fake.decisions.active")
+        # Refresh the displayed model while the unrelated SSH profile is open.
+        page.evaluate("fake.localId = fake.lib.active")
+        page.select_option("#active", "1")
+        page.wait_for_function("fake.lib.active === '1'")
+        page.wait_for_selector(".modelStatus .pill.good")
+        act("decisions")
+        page.evaluate("fake.probes=[]; fake.served=['lab/another']")
+        act("decision-refresh")
+        page.wait_for_function("fake.probes.some(([id,op])=>id===fake.localId && op==='probe')")
+        expected = "Andere ID" if lang == "de-DE" else "Other ID"
+        page.locator(".decisionPanel .decisionBadge").filter(has_text=expected).wait_for()
+        assert page.evaluate("fake.lib.active==='1' && fake.decisionActions.length===2")
+        assert not page.evaluate("fake.probes.some(([,a])=>!['probe','discover'].includes(a))")
         assert not errors, errors
     except Exception:
         snap("desktop-failure")

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.0
+
+- Select NVIDIA Nemotron Decision, Clef Flash or an exact local vLLM model in the same decision picker. The bar shows one selection with its compatible clients. Model capabilities and account-specific connections stay in local settings.
+- Let Eclipse manage the lifecycle and publish one short-lived, credential-free connection for local clients. Preserve independently managed services when switching and revoke the connection on stop.
+- Add a cache-only Clef recipe for N1X, retain optional NVIDIA pairing with chat and remove the dependency on client-specific configuration files and YAML parsing.
+- Keep the connection alive when closing to the tray. Use **Quit Eclipse** to disconnect clients and exit. Give long labels in the bar settings room at high display scaling.
+- Update managed Windows installations of SkyUse independently. Use its own policy and verified installer, defer while sessions are active and keep Eclipse open during a client update.
+
+## 0.4.1
+
+- Count ready services by role and report mismatched model IDs consistently in the overview, library and bar.
+- Show shared image and motion inputs on one card for a matching Windows client connection. Distinguish an idle on-demand service from an active one.
+
 ## 0.4.0
 
 - Group chat, text and vision decisions, embeddings and custom vLLM services in one model library. Follow the first served ID or track a fixed ID. Set a short label and pin connections across profiles.

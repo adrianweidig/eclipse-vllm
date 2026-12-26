@@ -67,7 +67,7 @@ fn write_file(path: &Path, bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
-fn read_file(path: &Path, limit: u64) -> Result<Vec<u8>> {
+pub(crate) fn read_file(path: &Path, limit: u64) -> Result<Vec<u8>> {
     let info = fs::symlink_metadata(path).map_err(|_| "update_store")?;
     if !info.is_file() || info.len() > limit {
         return Err("update_store".into());
@@ -348,6 +348,13 @@ fn perform(app: AppHandle, op: Operation, mode: Option<PolicyMode>) -> Result<Va
             .is_some_and(|update| auto_apply(mode, op, debian, paths.attempted(update)))
     {
         let update = cached.ok_or("update_missing")?;
+        let _idle = match crate::companion::before_restart() {
+            Ok(guard) => guard,
+            Err(_) => {
+                result["deferred"] = json!(true);
+                return Ok(result);
+            }
+        };
         if let Err(e) = paths.install(&app, update) {
             if e == "update_signature" || e == "update_store" {
                 paths.discard();
