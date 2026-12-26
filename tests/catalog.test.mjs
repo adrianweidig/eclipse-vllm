@@ -157,6 +157,24 @@ test('Readiness alone never publishes a client binding and expired leases do not
   d.starting = true
   assert.match(decisionChip(ctx), /Loading/)
 })
+test('A pending selection overrides cached host readiness and offers a passive disconnect', () => {
+  for (const id of [C, D]) {
+    const d = { selected: id, active: null, reconnecting: true, issue: 'off', clef: 'ready' }
+    const ctx = localCtx(d)
+    Object.assign(ctx.r, { state: 'ready', desired: 'on', ready: true, decision_ready: true, variant: D })
+    const item = records(ctx).find((m) => m.selected)
+    assert.equal(item.phase, 'reconnecting')
+    assert.ok(!item.ready && !item.active)
+    assert.match(decisionChip(ctx), /Reconnecting/)
+    assert.doesNotMatch(decisionChip(ctx), /confirmed/)
+    assert.match(decisionView(ctx), /Sharing paused.*decision-disconnect/s)
+    assert.doesNotMatch(decisionView(ctx), /decision-start|decision-use|decision-stop/)
+    Object.assign(d, { active: id, expiresAt: Math.floor(Date.now() / 1000) + 45 })
+    assert.doesNotMatch(decisionChip(ctx), /confirmed/)
+    d.reconnecting = false
+    assert.match(decisionChip(ctx), /confirmed/)
+  }
+})
 test('The global N1X stop includes an owned Clef-only runtime, with or without a lease', () => {
   const ctx = localCtx({
     active: C,
@@ -221,6 +239,10 @@ test('A custom local API supplies its own protocol and inputs without requiring 
   ctx.report.models.push('lab/picker')
   assert.match(catalog(ctx), /1 \/ 1 ready.*decision-use/s)
   assert.equal(catalog(ctx).match(/data-model=/g)?.length, 1)
+  ctx.decisions = { selected: p.id, reconnecting: true }
+  assert.match(catalog(ctx), /0 \/ 1 ready.*Reconnecting.*decision-disconnect/s)
+  assert.doesNotMatch(decisionView(ctx), /decision-start|decision-use|decision-stop/)
+  ctx.decisions = null
   for (const url of [
     'http://localhost:9000',
     'http://127.0.0.1:999',

@@ -63,6 +63,8 @@ Pick **NVIDIA Nemotron Decision** for text choices and motion facts or **Clef Fl
 
 ![One active decision model and two choices, using example data](assets/decisions.png)
 
+During an outage the bar shows **Reconnecting**. Eclipse pauses sharing and keeps checking the selected service, even in the tray. Sharing resumes when the same model passes verification. **Disconnect**, **Stop** and **Gaming** cancel reconnection. Recovery never starts a model.
+
 **Bring your own service.** Select an exact local vLLM model ID, set its role to **Decision model** and configure the actual protocol and inputs. The bar shows one selector. Connecting, disconnecting and controlling the service are separate operations. The optional N1X Clef launcher requires a locally cached image and weights.
 
 [Set up your model and read the client contract](docs/decision-models.md) · [See the settings](assets/decision-settings.png)

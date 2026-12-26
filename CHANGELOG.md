@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1
+
+- Resume sharing the selected decision model after a temporary outage, including across an Eclipse restart. Clients receive a fresh connection only after the same model passes verification.
+- Show **Reconnecting** in the bar and let users cancel with **Disconnect**. Keep manual stops, gaming pauses and removed NVIDIA pairings in effect. Recovery never launches a model.
+- Test the Windows upgrade from 0.5.0 and cover interrupted health checks, late replies, model identity changes and cancellation.
+
 ## 0.5.0
 
 - Select NVIDIA Nemotron Decision, Clef Flash or an exact local vLLM model in the same decision picker. The bar shows one selection with its compatible clients. Model capabilities and account-specific connections stay in local settings.

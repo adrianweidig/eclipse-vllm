@@ -44,13 +44,15 @@ export function hasLease(status) {
     Number.isSafeInteger(status.expiresAt) &&
     status.expiresAt > now &&
     status.expiresAt <= now + 60 &&
-    !status.starting
+    !status.starting &&
+    !status.reconnecting
   )
 }
 export function localClef(status) {
   const selected = status?.selected === C
   const owned = !!status?.clefOwned || (selected && !!status.started)
-  const ready = status?.clef === 'ready' || (selected && hasLease(status))
+  const ready =
+    !(selected && status.reconnecting) && (status?.clef === 'ready' || (selected && hasLease(status)))
   const loading = selected && !!status.starting
   return { owned, ready, loading, canStop: owned && (ready || loading || !!status?.clefOwned) }
 }
@@ -160,7 +162,13 @@ export function records({ lib, t, report, r, serviceReports, decisions }) {
   return list.map((m) => {
     const selected = m.id === status.selected
     const active = selected && valid
-    const phase = active ? 'ready' : selected && status.starting ? 'starting' : m.phase
+    const phase = active
+      ? 'ready'
+      : selected && status.reconnecting
+        ? 'reconnecting'
+        : selected && status.starting
+          ? 'starting'
+          : m.phase
     const ready = phase === 'ready'
     const state = active
       ? t('Active · Ready', 'Aktiv · Bereit')
@@ -169,6 +177,7 @@ export function records({ lib, t, report, r, serviceReports, decisions }) {
           off: t('Off', 'Aus'),
           missing: t('Not installed', 'Fehlt lokal'),
           starting: t('Loading', 'Lädt'),
+          reconnecting: t('Reconnecting', 'Warte auf Dienst'),
           auth: t('Key required', 'Schlüssel fehlt'),
           other: t('Other ID', 'Andere ID'),
           failed: t('Failed', 'Fehler'),
@@ -236,6 +245,7 @@ export function decisionChip(ctx) {
 }
 
 function actionFor(m, t) {
+  if (m.phase === 'reconnecting') return ['decision-disconnect', t('Disconnect', 'Trennen'), 'close']
   if (m.selected && m.phase === 'starting' && m.control) return ['decision-stop', t('Stop', 'Stopp'), 'stop']
   if (m.active)
     return m.control
@@ -278,7 +288,8 @@ export function decisionGroup(ctx, limit = Infinity) {
     { t } = ctx
   if (!rows.length) return ''
   const active = rows.find((m) => m.active)
-  const list = rows.length > limit && active ? [active, ...rows.filter((m) => m !== active)] : rows
+  const selected = rows.find((m) => m.selected)
+  const list = rows.length > limit && selected ? [selected, ...rows.filter((m) => m !== selected)] : rows
   const title = active
     ? active.name + ' · ' + active.client
     : t('No active connection', 'Kein Modell freigegeben')
@@ -304,8 +315,12 @@ export function decisionView(ctx, focus) {
   const link = current
     ? current.name + ' · ' + current.client + ' · ' + t('Local API clients', 'Lokale API-Clients')
     : t('No model is shared with clients', 'Kein Modell für Clients freigegeben')
-  const issue = ctx.decisions?.issue
+  const issue = rows.some((item) => item.phase === 'reconnecting') ? 'reconnecting' : ctx.decisions?.issue
   const warning = {
+    reconnecting: t(
+      'Sharing paused. Eclipse will reconnect when the same model is ready.',
+      'Freigabe pausiert. Eclipse verbindet sich wieder, sobald dasselbe Modell bereit ist.',
+    ),
     unavailable: t('Cannot check the shared connection.', 'Freigabe konnte nicht geprüft werden.'),
     write: t(
       'Cannot write the client file. Check permissions.',

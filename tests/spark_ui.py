@@ -183,12 +183,24 @@ def smoke(lang, browser, directory, fresh=False):
         assert page.locator(".decisionRow").count() == 2
         assert page.locator(".decisionRow.connected").count() == 0
         assert page.locator('[data-act="skyuse"]').count()==0
+        # A stale ready host report must not override a paused client binding.
+        page.evaluate("Object.assign(fake.decisions,{selected:'nemotron-decision',reconnecting:true,issue:'failed'})")
+        act("decision-open", '[data-value="nemotron-decision"]')
+        page.wait_for_selector(".decisionPanel [data-act=decision-disconnect]")
+        assert ("Warte auf Dienst" if lang == "de-DE" else "Reconnecting") in page.locator(".decisionBadge").inner_text()
+        assert not page.locator(".decisionSummary.connected").count()
+        fit()
+        act("decision-disconnect")
+        page.locator("dialog button[value=yes]").click()
+        page.wait_for_function("!fake.decisions.selected && fake.decisionActions?.length===1")
+        assert page.evaluate("fake.decisionActions[0].operation === 'disconnect'")
+        assert not page.evaluate("historyActions.some(a=>['start','stop'].includes(a.action))")
         act("decision-open", '[data-value="clef-flash"]')
         page.wait_for_selector(".decisionPanel")
         assert "System One" in page.locator(".decisionPanel").inner_text()
         assert "SkyUse" in page.locator(".decisionPanel").inner_text()
         assert page.locator('.decisionChoices button').count()==2
-        assert not page.evaluate("fake.decisionActions?.length")
+        assert page.evaluate("fake.decisionActions.length === 1")
         fit()
         act("decision-start")
         page.wait_for_selector(".decisionSummary.connected")

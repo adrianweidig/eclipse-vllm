@@ -16,7 +16,10 @@ use std::time::Duration;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Health {
     Ready,
+    /// No reachable listener. This alone says nothing about operator intent.
     Off,
+    /// The controller explicitly disabled this service or its pairing.
+    Stopped,
     Other,
     Locked,
     Starting,
@@ -27,7 +30,7 @@ impl Health {
     pub fn label(self) -> &'static str {
         match self {
             Self::Ready => "ready",
-            Self::Off => "off",
+            Self::Off | Self::Stopped => "off",
             Self::Other => "other",
             Self::Locked => "auth",
             Self::Starting => "starting",
@@ -35,11 +38,20 @@ impl Health {
             Self::Failed => "failed",
         }
     }
+
+    pub fn transient(self) -> bool {
+        matches!(
+            self,
+            Self::Off | Self::Starting | Self::Timeout | Self::Failed
+        )
+    }
 }
 
 fn classify(t: &Target, v: &Value) -> Health {
     if t.protocol == DecisionProtocol::SystemOne {
-        if v["data"].as_array().is_some_and(|rows| {
+        if v["data"].as_array().is_some_and(Vec::is_empty) {
+            Health::Starting
+        } else if v["data"].as_array().is_some_and(|rows| {
             rows.iter()
                 .any(|m| m["id"].as_str() == Some(&t.model) && m["owned_by"] == "vllm")
         }) {
@@ -49,6 +61,8 @@ fn classify(t: &Target, v: &Value) -> Health {
         }
     } else if v["model"] != t.model {
         Health::Other
+    } else if v["desired"] == "off" || v["state"] == "stopped" {
+        Health::Stopped
     } else {
         match v["state"].as_str() {
             Some("ready") => Health::Ready,
@@ -86,17 +100,18 @@ pub fn check(t: &Target, token: &str) -> Health {
         // A connected but unresponsive listener is not an empty port.
         Err(_) => return Health::Failed,
     };
-    if matches!(res.status().as_u16(), 401 | 403) {
-        return Health::Locked;
-    }
-    if res.status().as_u16() == 503 {
-        return Health::Starting;
-    }
-    if res.status().as_u16() != 200 {
-        return Health::Other;
+    match res.status().as_u16() {
+        200 => {}
+        401 | 403 => return Health::Locked,
+        503 => return Health::Starting,
+        408 | 429 | 500..=599 => return Health::Failed,
+        _ => return Health::Other,
     }
     let mut body = Vec::new();
-    if res.take(262145).read_to_end(&mut body).is_err() || body.len() > 262144 {
+    if res.take(262145).read_to_end(&mut body).is_err() {
+        return Health::Failed;
+    }
+    if body.len() > 262144 {
         return Health::Other;
     }
     serde_json::from_slice(&body).map_or(Health::Other, |v| classify(t, &v))
@@ -117,11 +132,11 @@ fn spark_request(p: &Profile, mut request: Value) -> Result<Value> {
 // checkpoint in its engine report and the standalone worker verifies it
 // over its authenticated Docker binding. Keep engine keys in those runtimes.
 fn nvidia_health(s: &Value) -> Health {
+    if s["profile"] == "gaming" || s["desired"] == "off" {
+        return Health::Stopped;
+    }
     if s["docker"] == false || s["state"] == "unavailable" {
         return Health::Failed;
-    }
-    if s["profile"] == "gaming" || s["desired"] == "off" {
-        return Health::Off;
     }
     if s["desired"] != "on" {
         return Health::Other;
@@ -132,7 +147,7 @@ fn nvidia_health(s: &Value) -> Health {
         return if s["decision_ready"] == true {
             Health::Other
         } else {
-            Health::Off
+            Health::Stopped
         };
     }
     match s["state"].as_str() {
@@ -144,7 +159,18 @@ fn nvidia_health(s: &Value) -> Health {
         {
             Health::Ready
         }
-        Some("failed") => Health::Failed,
+        // A temporarily missing partner or an engine restart is not a stop.
+        // Only the full readiness check above can restore client access.
+        Some("failed" | "ready" | "battery" | "maintenance" | "stopping" | "off") => Health::Failed,
+        _ => Health::Other,
+    }
+}
+
+pub(super) fn probe_error(code: &str) -> Health {
+    match code {
+        "auth" | "spark_key" => Health::Locked,
+        "timeout" | "spark_timeout" => Health::Timeout,
+        "network" | "not_ready" | "busy" | "docker" | "wsl" | "spark_offline" => Health::Failed,
         _ => Health::Other,
     }
 }
@@ -158,15 +184,13 @@ pub fn verify(t: &Target, lib: &Library, token: &str) -> Health {
     }
     let status = match spark_request(p, json!({"action":"probe"})) {
         Ok(status) => status,
-        Err(e) if matches!(e.as_str(), "auth" | "spark_key") => return Health::Locked,
-        Err(_) => return Health::Other,
+        Err(e) => return probe_error(&e),
     };
     let health = nvidia_health(&status);
-    if health == Health::Ready
-        && p.spark_mode == Some(SparkMode::Supervisor)
-        && supervisor::verify_decision_listener().is_err()
-    {
-        return Health::Other;
+    if health == Health::Ready && p.spark_mode == Some(SparkMode::Supervisor) {
+        if let Err(e) = supervisor::verify_decision_listener() {
+            return probe_error(&e);
+        }
     }
     health
 }
@@ -333,6 +357,38 @@ mod tests {
             classify(&d, &json!({"model":d.model,"state":"starting"})),
             Health::Starting
         );
+        assert_eq!(
+            classify(
+                &d,
+                &json!({"model":d.model,"state":"ready","desired":"off"})
+            ),
+            Health::Stopped
+        );
+        assert_eq!(classify(&c, &json!({"data":[]})), Health::Starting);
+    }
+
+    #[test]
+    fn only_transport_and_runtime_failures_allow_passive_recovery() {
+        for code in [
+            "timeout",
+            "network",
+            "not_ready",
+            "wsl",
+            "docker",
+            "spark_offline",
+        ] {
+            assert!(probe_error(code).transient(), "{code}");
+        }
+        for code in [
+            "auth",
+            "spark_key",
+            "protocol",
+            "not_owned",
+            "invalid",
+            "unknown",
+        ] {
+            assert!(!probe_error(code).transient(), "{code}");
+        }
     }
 
     #[test]
@@ -340,8 +396,12 @@ mod tests {
         let mut s = json!({"model":NVIDIA,"variant":NVIDIA,"desired":"on","profile":"normal","state":"ready","ready":true,"decision_ready":true});
         assert_eq!(nvidia_health(&s), Health::Ready);
         s["desired"] = json!("off");
-        assert_eq!(nvidia_health(&s), Health::Off);
+        assert_eq!(nvidia_health(&s), Health::Stopped);
+        s["docker"] = json!(false);
+        assert_eq!(nvidia_health(&s), Health::Stopped);
         s["desired"] = json!("on");
+        assert_eq!(nvidia_health(&s), Health::Failed);
+        s["docker"] = json!(true);
         s["state"] = json!("starting");
         assert_eq!(nvidia_health(&s), Health::Starting);
         s["state"] = json!("ready");
@@ -349,14 +409,25 @@ mod tests {
         s["variant"] = json!("nvfp4-256k");
         assert_eq!(nvidia_health(&s), Health::Other);
         s["decision_ready"] = json!(false);
-        assert_eq!(nvidia_health(&s), Health::Off);
+        assert_eq!(nvidia_health(&s), Health::Stopped);
         s["settings"] = json!({"with_decision":true});
         s["chat_ready"] = json!(true);
-        assert_eq!(nvidia_health(&s), Health::Other);
+        for phase in [
+            "failed",
+            "off",
+            "checking",
+            "maintenance",
+            "battery",
+            "stopping",
+            "ready",
+        ] {
+            s["state"] = json!(phase);
+            assert!(nvidia_health(&s).transient(), "{phase}");
+        }
         s["decision_ready"] = json!(true);
         assert_eq!(nvidia_health(&s), Health::Ready);
         s["profile"] = json!("gaming");
-        assert_eq!(nvidia_health(&s), Health::Off);
+        assert_eq!(nvidia_health(&s), Health::Stopped);
     }
 
     #[test]

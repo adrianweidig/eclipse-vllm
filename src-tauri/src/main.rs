@@ -71,7 +71,7 @@ async fn operate(app: AppHandle, profile: Profile, action: String, token: String
     if matches!(action.as_str(), "stop" | "restart" | "start") {
         let manager = app.state::<decision::Managed>();
         let mut state = manager.lock()?;
-        manager.before_change(&mut state, &profile.id)?;
+        manager.before_change(&mut state, &profile.id, action != "stop")?;
     }
     worker(move || match profile.kind {
         Kind::Endpoint if matches!(action.as_str(), "discover" | "probe") => {

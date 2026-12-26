@@ -473,7 +473,7 @@ fn checked(res: reqwest::Result<Response>) -> Result<Response> {
         200 => Ok(res),
         401 | 403 => Err("auth".into()),
         400 | 413 | 422 => Err("invalid".into()),
-        503 => Err("not_ready".into()),
+        408 | 429 | 500..=599 => Err("not_ready".into()),
         _ => Err("protocol".into()),
     }
 }
@@ -987,7 +987,14 @@ mod platform {
     }
 
     pub fn verify(dir: &Path, port: u16) -> Result<()> {
-        trusted(dir, port).ok_or_else(|| "auth".into())
+        if trusted(dir, port).is_some() {
+            Ok(())
+        } else if listener(port).is_none() {
+            // WSL can drop the relay before the next supervisor health report.
+            Err("not_ready".into())
+        } else {
+            Err("auth".into())
+        }
     }
 
     pub fn open_web() -> Result<Value> {

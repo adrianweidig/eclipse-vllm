@@ -18,11 +18,11 @@ window.fake = {lib:null, screen:'demo', active:false};
 window.__TAURI__ = { window:{getCurrentWindow:()=>({minimize:()=>{},startDragging:()=>{}})},core:{
   async invoke(k,args) {
     window.calls.push(k);
-    if(k==='read_library')return {os:'windows',arch:'arm64',version:'0.5.0',library:fake.lib,...fake.flags};
+    if(k==='read_library')return {os:'windows',arch:'arm64',version:'0.5.1',library:fake.lib,...fake.flags};
     if(k==='app_update') {
       (fake.updates ||= []).push(args.operation)
       fake.mode=args.mode||fake.mode||'automatic'
-      return {supported:true,mode:fake.mode,current:'0.5.0',staged:args.operation==='check'?'0.5.1':null}
+      return {supported:true,mode:fake.mode,current:'0.5.1',staged:args.operation==='check'?'0.5.2':null}
     }
     if(k==='companion_update'){
       const state=fake.client
@@ -42,6 +42,8 @@ window.__TAURI__ = { window:{getCurrentWindow:()=>({minimize:()=>{},startDraggin
       const state=fake.decisions||={selected:null,active:null,clef:'off'}
       if(req.operation!=='status') {
         (fake.decisionActions||=[]).push(structuredClone(req))
+        state.reconnecting=false
+        state.issue=null
         if(req.operation==='use'||req.operation==='start'){
           Object.assign(state,{active:req.id,selected:req.id,expiresAt:Math.floor(Date.now()/1000)+45,started:req.operation==='start'})
           if(req.id==='clef-flash') state.clef='ready'

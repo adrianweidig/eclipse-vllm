@@ -1,6 +1,6 @@
 {
   "name": "eclipse-vllm",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "description": "A desktop control bar for vLLM",
   "license": "MIT",

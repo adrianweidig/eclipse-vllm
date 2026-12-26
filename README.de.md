@@ -55,6 +55,8 @@ Unter **Entscheidungen** wählst du den Dienst aus, den lokale Clients verwenden
 
 **SkyUse und andere lokale Clients** können die freigegebene Verbindung übernehmen. Manuelle Einstellungen im Client haben Vorrang. Mit **Clients trennen** hebst du die Freigabe auf und lässt den Dienst laufen. **Stopp** beendet einen verwalteten Dienst. Für den optionalen Clef-Start über das N1X-Profil müssen das passende vLLM-Image und die Gewichte bereits im lokalen Cache liegen.
 
+Bei einem Ausfall zeigt die Leiste **Warte auf Dienst**. Eclipse pausiert die Freigabe und prüft das gewählte Modell weiter, auch im Infobereich. Sobald derselbe Dienst wieder bereit ist, gibt Eclipse ihn automatisch frei. **Trennen**, **Stopp** und **Gaming** beenden die Wiederverbindung. Eclipse startet dafür keine Modelle.
+
 **Eigenes Modell einrichten** geht über **Modelle → Modell anbinden**. Wähle eine lokale vLLM-Verbindung, die feste Modell-ID, die Aufgabe **Entscheidungsmodell** und das unterstützte Protokoll. Aktiviere die passenden Eingaben und speichere die Anzeige. Danach ist das Modell in derselben Auswahl verfügbar.
 
 [Beispiel für ein eigenes Modell](assets/decision-settings-de.png) · [Technische Anleitung für Clients](docs/decision-models.md)

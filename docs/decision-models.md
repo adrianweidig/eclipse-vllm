@@ -41,6 +41,14 @@ The managed recipe binds to `127.0.0.1:8101`, uses an 8,192-token window and per
 
 **Stop N1X models** and **Gaming** withdraw the corresponding client connection and stop a Clef worker owned by the manager. A separately managed service keeps its own lifecycle. Select a model again to share it after the pause. The client never starts a second decision service.
 
+## After a service outage
+
+From 0.5.1, Eclipse keeps a previously verified selection through a timeout, a temporary service failure or a restart. Clients see `off` as soon as the failure is detected. The bar shows **Reconnecting**. The background worker waits ten seconds between checks and continues in the tray. It can restore sharing after Eclipse reopens, even if the service is still starting. Recovery never loads, restarts or switches models.
+
+The saved profile, model ID, address, protocol, capabilities and authorization reference must still match. Eclipse checks readiness again, including the protected N1X checks where applicable. A different model ID, a rejected key or a changed binding ends recovery. A key entered for this application session may need to be entered again after exit.
+
+Use **Disconnect** while waiting to cancel recovery without changing the service. **Stop**, **Gaming**, removing the NVIDIA partner or an explicit off request reported by the controller also cancel the selection across launches. A plain API may simply disappear when stopped outside Eclipse. Use **Disconnect** in Eclipse to keep it unshared when it returns. If an earlier Eclipse version already forgot your selection, use **Use** once to select the running model again.
+
 ## Read-only client contract
 
 Eclipse publishes `decision.json` in the Tauri app-local data directory. On Windows the path is `%LOCALAPPDATA%\io.github.adrianweidig.eclipse-vllm\decision.json`. Clients need read access only. The separate `decision-selection.json` under the application configuration directory is private manager state. Neither file contains a bearer token.

@@ -1414,11 +1414,19 @@ async function handleDecision(action, id) {
         'Beim Ändern der NVIDIA-Kopplung kann dein Chat neu laden. Seine Einstellungen bleiben erhalten.',
       ),
     )
-  if (op === 'stop' || switching || op === 'disconnect')
+  const cancelRetry = op === 'disconnect' && model.phase === 'reconnecting'
+  if (op === 'stop' || switching || (op === 'disconnect' && !cancelRetry))
     warnings.push(
       t('Current client requests may be interrupted.', 'Laufende Clientanfragen können abbrechen.'),
     )
-  if (op === 'disconnect') warnings.push(t('The service will keep running.', 'Der Dienst läuft weiter.'))
+  if (cancelRetry)
+    warnings.push(
+      t(
+        'Automatic reconnection will stop. Select Use to share this model again.',
+        'Die automatische Wiederverbindung endet. Mit „Nutzen“ kannst du das Modell wieder freigeben.',
+      ),
+    )
+  else if (op === 'disconnect') warnings.push(t('The service will keep running.', 'Der Dienst läuft weiter.'))
   if (
     warnings.length &&
     !(await choose(

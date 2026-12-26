@@ -72,6 +72,9 @@ struct Selection {
 #[derive(Default)]
 pub struct Session {
     selected: Option<Selection>,
+    // Only a previously verified selection may outlive a service outage.
+    // The public lease has a separate, much shorter lifetime.
+    confirmed: bool,
     owned_clef: Option<clef::Owner>,
     generation: u64,
     // Optional credential from this application's current API session only.
@@ -144,6 +147,7 @@ impl Controller {
                         s.owned_clef = Some(clef::Owner::from(saved.target.profile(&lib)?)?);
                     }
                     s.selected = Some(saved);
+                    s.confirmed = true;
                 }
             }
         }
@@ -160,7 +164,7 @@ impl Controller {
         }
         if health == Health::Ready {
             let renewed = sel.target.wire(time);
-            if s.expires == 0 {
+            if !s.confirmed {
                 atomic(&self.preference, &json!(sel))?;
             }
             atomic(&self.contract, &renewed)?;
@@ -168,8 +172,16 @@ impl Controller {
                 return self.withdraw(s);
             }
             s.expires = time.saturating_add(target::TTL);
+            s.confirmed = true;
             s.loading = None;
             s.issue = None;
+        } else if s.confirmed && health.transient() {
+            // Withdraw once. The existing passive worker rechecks the exact
+            // binding even in the tray. It never calls start, stop or switch.
+            if s.expires != 0 {
+                self.withdraw(s)?;
+            }
+            s.issue = Some(health.label());
         } else if s.loading.is_some_and(|until| Instant::now() < until)
             && matches!(health, Health::Starting | Health::Off | Health::Timeout)
         {
@@ -283,12 +295,18 @@ impl Controller {
         }
         Ok(())
     }
-    pub fn before_change(&self, s: &mut Session, profile: &str) -> Result<()> {
+    pub fn before_change(&self, s: &mut Session, profile: &str, keep_model: bool) -> Result<()> {
         if s.selected
             .as_ref()
             .is_some_and(|b| b.target.profile == profile)
         {
-            self.clear(s)?
+            if keep_model && s.confirmed {
+                // Discard any result from before this explicit restart.
+                s.generation = s.generation.wrapping_add(1);
+                self.withdraw(s)?;
+            } else {
+                self.clear(s)?;
+            }
         }
         Ok(())
     }
@@ -317,16 +335,16 @@ impl Controller {
         let Some(b) = selected else {
             return Ok(());
         };
-        if b.target.id == CLEF {
-            if req["action"] == "start"
-                && (req["variant"] == NVIDIA
-                    || req["settings"]["with_decision"] == true
-                    || (req["settings"].is_null() && current_paired))
-            {
+        if req["action"] == "start" {
+            let wants_nvidia = req["variant"] == NVIDIA
+                || req["settings"]["with_decision"] == true
+                || (req["settings"].is_null() && current_paired);
+            if b.target.id == CLEF && wants_nvidia {
                 return Err("decision_conflict".into());
             }
-        } else if req["action"] == "start" {
-            self.clear(s)?;
+            if b.target.id == NVIDIA {
+                self.before_change(s, &p.id, wants_nvidia)?;
+            }
         }
         Ok(())
     }
@@ -339,6 +357,7 @@ impl Controller {
             && s.loading.is_none()
             && id.is_some();
         json!({"selected":id, "active":if published{id}else{None},"starting":s.loading.is_some(),
+            "reconnecting":s.confirmed && !published && id.is_some(),
             "started":s.selected.as_ref().is_some_and(|b|b.started),"issue":s.issue,
             "clef":null,"clefOwned":s.owned_clef.is_some(),"expiresAt":if published{s.expires}else{0}})
     }
@@ -429,7 +448,7 @@ impl Controller {
         let health = service::verify(&t, lib, &req.token);
         let start = match health {
             Health::Ready => false,
-            Health::Off if req.operation == Operation::Start => true,
+            Health::Off | Health::Stopped if req.operation == Operation::Start => true,
             Health::Failed if req.operation == Operation::Start && t.id == NVIDIA => true,
             Health::Other => return Err("decision_other".into()),
             Health::Locked => return Err("auth".into()),
@@ -504,6 +523,9 @@ impl Controller {
                     Health::Ready
                 } else if selected && value["starting"] == true {
                     Health::Starting
+                } else if selected && value["reconnecting"] == true {
+                    // The worker has just checked the selected service.
+                    Health::Timeout
                 } else {
                     service::check(&t, "")
                 }
@@ -528,8 +550,19 @@ impl Controller {
         let t = Target::from_library(&lib, &req.id).ok_or("decision_target")?;
         if req.operation == Operation::Stop {
             let p = t.profile(&lib)?;
-            service::pre_stop(&t, p, req.confirm_pair)?;
-            if s.selected.as_ref().is_some_and(|b| b.target == t) {
+            let selected = s.selected.as_ref().is_some_and(|b| b.target == t);
+            if let Err(error) = service::pre_stop(&t, p, req.confirm_pair) {
+                // Stop can be the first operation to discover an outage.
+                // Forget the selection but still report the failed service stop.
+                if selected
+                    && s.confirmed
+                    && (s.expires <= now() || service::probe_error(&error).transient())
+                {
+                    self.clear(s)?;
+                }
+                return Err(error);
+            }
+            if selected {
                 self.clear(s)?
             }
             service::stop(&t, p, req.confirm_pair)?;
@@ -674,6 +707,167 @@ mod tests {
         assert!(s.selected.is_none());
         assert!(s.bearer.is_empty());
     }
+    #[test]
+    fn passive_probes_restore_only_the_same_service_even_after_relaunch() {
+        use std::{io::BufRead, net::TcpListener};
+        let dir = tempfile::tempdir().unwrap();
+        let c = Controller::new(dir.path(), dir.path());
+        let mut lib = fixture(false);
+        let socket = TcpListener::bind("127.0.0.1:0").unwrap();
+        lib.profiles[0].url = format!("http://{}/v1", socket.local_addr().unwrap());
+        lib.save(&c.library).unwrap();
+        let server = std::thread::spawn(move || {
+            // Use + recheck, outage, still starting after relaunch, recovery, foreign ID.
+            for (code, model) in [
+                (200, "lab/eye"),
+                (200, "lab/eye"),
+                (502, ""),
+                (503, ""),
+                (200, "lab/eye"),
+                (200, "other"),
+            ] {
+                let (mut stream, _) = socket.accept().unwrap();
+                let mut lines = std::io::BufReader::new(&stream).lines();
+                assert_eq!(lines.next().unwrap().unwrap(), "GET /v1/models HTTP/1.1");
+                for header in lines {
+                    let header = header.unwrap();
+                    if header.is_empty() {
+                        break;
+                    }
+                    assert!(!header.to_ascii_lowercase().starts_with("authorization:"));
+                }
+                let body = json!({"data":[{"id":model,"owned_by":"vllm"}]}).to_string();
+                write!(
+                    stream,
+                    "HTTP/1.1 {code} Test\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+            }
+        });
+        let req = serde_json::from_value(json!({"operation":"use","id":lib.active})).unwrap();
+        assert_eq!(c.perform(req).unwrap()["active"], lib.active);
+        let saved = fs::read(&c.preference).unwrap();
+        c.lock().unwrap().expires = now();
+        c.refresh().unwrap();
+        assert_eq!(file(&c), target::off());
+        assert_eq!(fs::read(&c.preference).unwrap(), saved);
+        drop(c);
+        let c = Controller::new(dir.path(), dir.path());
+        c.restore(&mut c.lock().unwrap()).unwrap();
+        c.refresh().unwrap();
+        assert_eq!(file(&c), target::off());
+        let pending = c.status(&c.lock().unwrap());
+        assert_eq!(pending["reconnecting"], true);
+        assert_eq!(pending["selected"], lib.active);
+        assert!(pending["active"].is_null());
+        c.refresh().unwrap();
+        assert_eq!(file(&c)["model"], "lab/eye");
+        assert!(file(&c)["expires_at"].as_u64().unwrap() > now());
+        assert_eq!(fs::read(&c.preference).unwrap(), saved);
+        assert_eq!(c.status(&c.lock().unwrap())["reconnecting"], false);
+        c.lock().unwrap().expires = now();
+        c.refresh().unwrap();
+        assert_eq!(file(&c), target::off());
+        assert!(c.lock().unwrap().selected.is_none());
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn verified_nvidia_recovers_but_stops_disconnects_and_invalid_bindings_are_durable() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = Controller::new(dir.path(), dir.path());
+        let lib = fixture(true);
+        lib.save(&c.library).unwrap();
+        let p = &lib.profiles[1];
+        let mut s = selected(&c, &lib, NVIDIA);
+        for h in [
+            Health::Off,
+            Health::Failed,
+            Health::Starting,
+            Health::Timeout,
+        ] {
+            c.record(&mut s, h, now()).unwrap();
+            assert_eq!(file(&c), target::off());
+            assert_eq!(c.status(&s)["reconnecting"], true);
+        }
+        c.before_spark(
+            &mut s,
+            p,
+            &json!({"action":"start","settings":{"with_decision":true}}),
+            false,
+        )
+        .unwrap();
+        c.record(&mut s, Health::Ready, now()).unwrap();
+        assert_eq!(c.status(&s)["active"], NVIDIA);
+        for reason in [
+            "stop",
+            "gaming",
+            "unpair",
+            "disconnect",
+            "stopped",
+            "auth",
+            "other",
+        ] {
+            let mut s = selected(&c, &lib, NVIDIA);
+            c.record(&mut s, Health::Failed, now()).unwrap();
+            let prior = s.selected.clone().unwrap();
+            let generation = s.generation;
+            match reason {
+                "disconnect" => {
+                    *c.lock().unwrap() = s;
+                    let req = serde_json::from_value(
+                        json!({"operation":"disconnect","previous":NVIDIA,"id":NVIDIA}),
+                    )
+                    .unwrap();
+                    c.perform(req).unwrap();
+                    s = std::mem::take(&mut *c.lock().unwrap());
+                }
+                "stopped" => c.record(&mut s, Health::Stopped, now()).unwrap(),
+                "auth" => c.record(&mut s, Health::Locked, now()).unwrap(),
+                "other" => c.record(&mut s, Health::Other, now()).unwrap(),
+                "unpair" => c
+                    .before_spark(
+                        &mut s,
+                        p,
+                        &json!({"action":"start","settings":{"with_decision":false}}),
+                        true,
+                    )
+                    .unwrap(),
+                _ => c
+                    .before_spark(&mut s, p, &json!({"action":reason}), true)
+                    .unwrap(),
+            }
+            assert!(s.selected.is_none(), "{reason}");
+            c.commit_probe(&mut s, generation, &prior, Health::Ready)
+                .unwrap();
+            assert_eq!(file(&c), target::off(), "{reason}");
+            let mut restored = Session::default();
+            c.restore(&mut restored).unwrap();
+            assert!(restored.selected.is_none(), "{reason}");
+        }
+    }
+
+    #[test]
+    fn restart_rechecks_a_saved_host_but_stop_cancels_the_pending_probe() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = Controller::new(dir.path(), dir.path());
+        let lib = fixture(false);
+        let mut s = selected(&c, &lib, &lib.active);
+        let prior = s.selected.clone().unwrap();
+        let old = s.generation;
+        c.before_change(&mut s, &lib.active, true).unwrap();
+        c.commit_probe(&mut s, old, &prior, Health::Ready).unwrap();
+        assert_eq!(file(&c), target::off());
+        let retry = s.generation;
+        assert_eq!(c.status(&s)["reconnecting"], true);
+        c.before_change(&mut s, &lib.active, false).unwrap();
+        c.commit_probe(&mut s, retry, &prior, Health::Ready)
+            .unwrap();
+        assert_eq!(file(&c), target::off());
+        assert!(s.selected.is_none());
+    }
+
     #[test]
     fn a_slow_start_never_publishes_until_a_real_ready_probe() {
         let dir = tempfile::tempdir().unwrap();
